@@ -1,5 +1,34 @@
 # Notebook plan
 
+Run `python3 classroom_server.py` from this directory and open
+[http://localhost:8000](http://localhost:8000). Use the top-left switcher to
+choose Teacher or Student 1–3. Each has its own saved notebook in this browser.
+Teacher opens the original notebook.
+
+Pan the page with the Hand tool, a finger, or a trackpad. Use a mouse wheel to
+move vertically and Shift+wheel to move horizontally. With the page focused,
+use the arrow keys to move in any direction.
+Use **H** for Hand, **P** for Pen, **Ctrl+Z** to undo ink and **Ctrl+Y** to redo it.
+
+As Teacher, open the round **Class** button at the top right, choose **Create
+class**, and select **Copy code**. Switch to a student and choose
+**Class → Join class**, then enter and submit the code. For simultaneous
+classroom views, open a separate tab for each demo profile.
+Joining shares a preview of the student's visible page. The teacher opens
+**Class → Students** to see the live count and previews. The student sees
+the **From your teacher** tray at the lower left.
+Hover over **Lasso** or focus it to choose **Freehand** or **Rounded rectangle**.
+Select ink and choose **Send to class**. Students can browse delivered snippets
+and drag them onto the page. Use **Hand** to select or move a placed snippet.
+Drag its round corner handle to resize. The selection menu offers Copy, Paste
+and Delete. You can also use **Ctrl+C**, **Ctrl+V** and **Delete**.
+Switching profiles in the same tab resumes their class while the server stays
+running. Classes reset when the server stops.
+
+Run `node --test --test-isolation=none tests/*.test.cjs` to check drawing, autosave,
+and the Class panel. Run
+`PYTHONDONTWRITEBYTECODE=1 python3 tests/test_classroom.py` to check class creation and joining.
+
 Opening the notebook should feel like opening a paper notebook with a pen already in hand.
 
 - [ ] Design one blank page that fills most of the screen. Give it a subtle edge and enough margin to recognise the sheet. Keep the writing area clear of controls.
@@ -7,4 +36,4 @@ Opening the notebook should feel like opening a paper notebook with a pen alread
 - [ ] Make the first touch of the pen leave ink anywhere on the page. A tap makes a dot, a drag makes a continuous line, and lifting the pen ends that stroke.
 - [ ] Write a short answer and sketch beside it on the intended device. Check that fast curves follow the pen, earlier marks stay visible, and writing still feels responsive as the page fills.
 - [ ] Prioritise the pen tablet when choosing the drawing library and testing the demo. Handwrite a sentence at normal speed, dot the i’s, cross the t’s, and draw a few quick loops. Check that short marks register and the ink keeps up through tight turns.
-- [ ] Give the demo a spacious, Goodnotes-inspired layout. Use a large white sheet with softly rounded corners on a muted blue-grey desk. Keep an even gutter around the sheet and a soft shadow along its edge. At presentation size, the page should dominate the screen and the handwriting should be easy to read.
+- [ ] Give the demo a spacious, Goodnotes-inspired layout. Use a large white sheet with softly rounded corners on a muted blue-grey desk. Keep an even gutter around the sheet and use a change in surface colour to define its edge. At presentation size, the page should dominate the screen and the handwriting should be easy to read.

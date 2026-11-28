@@ -1,0 +1,598 @@
+const classButton = document.querySelector('#class-button');
+const classPanel = document.querySelector('#class-panel');
+const classStart = document.querySelector('#class-start');
+const classJoinOption = document.querySelector('#class-join-option');
+const classJoin = document.querySelector('#class-join');
+const classForm = document.querySelector('#class-form');
+const classCode = document.querySelector('#class-code');
+const className = document.querySelector('#class-name');
+const classActions = document.querySelector('#class-actions');
+const classStatus = document.querySelector('#class-status');
+const classResult = document.querySelector('#class-result');
+const classRole = document.querySelector('#class-role');
+const classRoomCode = document.querySelector('#class-room-code');
+const classCopy = document.querySelector('#class-copy');
+const classStudents = document.querySelector('#class-students');
+const studentOverview = document.querySelector('#student-overview');
+const studentList = document.querySelector('#student-list');
+const studentStatus = document.querySelector('#student-status');
+const studentToggle = document.querySelector('#student-toggle');
+const studentFocus = document.querySelector('#student-focus');
+const studentFocusName = document.querySelector('#student-focus-name');
+const studentFocusImage = document.querySelector('#student-focus-image');
+const studentBack = document.querySelector('#student-back');
+const groupIcon = document.querySelector('#class-group-icon');
+const teacherTray = document.querySelector('#teacher-tray');
+const previewStatus = document.querySelector('#preview-status');
+const sharedCanvas = document.querySelector('canvas');
+const lassoTool = document.querySelector('#class-lasso');
+const lassoWorkspace = document.querySelector('#workspace');
+const lassoLine = document.querySelector('#lasso-line');
+const lassoBox = document.querySelector('#lasso-box');
+const lassoFreehand = document.querySelector('#lasso-freehand');
+const lassoRectangle = document.querySelector('#lasso-rectangle');
+const snippetActions = document.querySelector('#snippet-actions');
+const snippetSend = document.querySelector('#snippet-send');
+const snippetStatus = document.querySelector('#snippet-status');
+const trayPreview = document.querySelector('#tray-preview');
+const trayEmpty = document.querySelector('#tray-empty');
+const trayCount = document.querySelector('#tray-count');
+const trayNavigation = document.querySelector('#tray-navigation');
+const trayPrevious = document.querySelector('#tray-previous');
+const trayNext = document.querySelector('#tray-next');
+const snippetGhost = document.querySelector('#snippet-ghost');
+const classSessionKey = 'notebook.class.' + demoProfile.id;
+let copyFeedback;
+let classSession;
+let previewTimer;
+let publishing = false;
+let lastPreview;
+let lastRoster;
+let studentsNow = [];
+let teacherView = null;
+let viewVersion = 0;
+let editVersion = 0;
+let previewDirty = true;
+let lastSnippet = 0;
+const pendingSnippets = [];
+let trayIndex = 0;
+let lassoPointer;
+let lassoPoints = [];
+let lassoMode = 'freehand';
+let snippetDrag;
+let placingSnippet = false;
+
+async function classRequest(path, data, keepalive = false) {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+    keepalive,
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result) {
+    const error = new Error(result?.error ?? 'Classroom server unavailable.');
+    error.status = response.status;
+    throw error;
+  }
+  return result;
+}
+
+function rememberClass() {
+  try {
+    sessionStorage.setItem(classSessionKey, JSON.stringify({ ...classSession, viewVersion, editVersion }));
+  } catch {
+    // The live classroom still works when browser session storage is unavailable.
+  }
+}
+
+function activateClass(session) {
+  classSession = { code: session.code, member: session.member, role: session.role };
+  rememberClass();
+  const teacher = session.role === 'teacher';
+  classRole.textContent = teacher ? 'Share this code with your students.' : 'You joined the class.';
+  classRoomCode.textContent = session.code;
+  classActions.hidden = true;
+  classResult.hidden = false;
+  classCopy.hidden = !teacher;
+  classStudents.hidden = !teacher;
+  studentOverview.hidden = !teacher;
+  teacherTray.hidden = teacher;
+  lassoTool.hidden = !teacher;
+  classButton.dataset.role = session.role;
+  const label = teacher ? 'Class · teaching' : 'Class · joined';
+  classButton.setAttribute('aria-label', label);
+  classButton.title = label;
+  if (classPanel.matches(':popover-open')) (teacher ? classCopy : classRoomCode).focus();
+  classStatus.textContent = '';
+  if (teacher) setTimeout(refreshStudents, 0);
+  else queuePreview();
+}
+
+async function resumeClass() {
+  let saved;
+  try {
+    saved = JSON.parse(sessionStorage.getItem(classSessionKey));
+  } catch {
+    return;
+  }
+  if (saved?.role !== demoProfile.role || typeof saved?.member !== 'string' ||
+      typeof saved.code !== 'string' || !/^[A-F0-9]{6}$/.test(saved.code)) return;
+
+  classStart.disabled = classJoin.disabled = true;
+  classStatus.textContent = 'Reconnecting…';
+  try {
+    const teacher = saved.role === 'teacher';
+    viewVersion = (saved.viewVersion ?? 0) + Number(teacher);
+    editVersion = saved.editVersion ?? 0;
+    const { code, member } = saved;
+    const request = teacher ? { code, member, view: null, viewVersion } : { code, member, editVersion };
+    await classRequest(teacher ? '/api/classes/students' : '/api/classes/preview', request);
+    activateClass(saved);
+  } catch (error) {
+    if (error.status === 403) {
+      try { sessionStorage.removeItem(classSessionKey); } catch {}
+      classStatus.textContent = 'The previous class is no longer running.';
+    } else {
+      classStatus.textContent = 'Could not reconnect. Reload to try again.';
+    }
+    viewVersion = editVersion = 0;
+  } finally {
+    classStart.disabled = classJoin.disabled = false;
+  }
+}
+
+async function enterClass(path, data) {
+  classStart.disabled = classJoin.disabled = true;
+  classStatus.textContent = 'Connecting…';
+  try {
+    activateClass(await classRequest(path, data));
+  } catch (error) {
+    classStatus.textContent = error instanceof TypeError ? 'Classroom server unavailable. Try again.' : error.message;
+  } finally {
+    classStart.disabled = classJoin.disabled = false;
+  }
+}
+
+function queuePreview(delay = 180) {
+  if (classSession?.role !== 'student') return;
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(publishPreview, delay);
+}
+
+async function publishPreview() {
+  previewTimer = undefined;
+  if (publishing || !sharedCanvas.width || !sharedCanvas.height) {
+    queuePreview(500);
+    return;
+  }
+  publishing = true;
+  try {
+    const image = previewDirty ? capturePreview() : lastPreview;
+    previewDirty = false;
+    const data = { ...classSession, after: lastSnippet };
+    if (image !== lastPreview) data.preview = image;
+    if (editVersion) data.editVersion = editVersion;
+    const { snippets, viewing } = await classRequest('/api/classes/preview', data);
+    showStudentViewing(viewing ?? 'joined');
+    lastPreview = image;
+    if (snippets?.length) {
+      lastSnippet = snippets.at(-1).number;
+      pendingSnippets.push(...snippets.filter(snippet => !notebookHasSnippet(snippetKey(snippet))));
+      showSnippetTray();
+    }
+    previewStatus.textContent = '';
+  } catch {
+    previewDirty = true;
+    previewStatus.textContent = 'Page preview unavailable. Retrying…';
+    queuePreview(1500);
+  } finally {
+    publishing = false;
+    if (!previewTimer) queuePreview(1200);
+  }
+}
+
+function capturePreview() {
+  const preview = document.createElement('canvas');
+  const scale = Math.min(640 / sharedCanvas.width, 400 / sharedCanvas.height, 1);
+  preview.width = Math.max(1, Math.round(sharedCanvas.width * scale));
+  preview.height = Math.max(1, Math.round(sharedCanvas.height * scale));
+  const context = preview.getContext('2d', { alpha: false });
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, preview.width, preview.height);
+  context.drawImage(sharedCanvas, 0, 0, preview.width, preview.height);
+  return preview.toDataURL('image/jpeg', 0.65);
+}
+
+function showSnippetTray() {
+  const count = pendingSnippets.length;
+  trayEmpty.hidden = count > 0;
+  trayPreview.hidden = count === 0;
+  trayNavigation.hidden = trayCount.hidden = count < 2;
+  if (!count) return;
+  trayPreview.src = pendingSnippets[trayIndex].image;
+  trayCount.textContent = `${trayIndex + 1} of ${count}`;
+  trayPrevious.disabled = trayIndex === 0;
+  trayNext.disabled = trayIndex === count - 1;
+}
+
+function snippetKey(snippet) {
+  return `${classSession.code}:${snippet.number}`;
+}
+
+trayPrevious.addEventListener('click', () => {
+  if (snippetDrag || placingSnippet) return;
+  trayIndex--;
+  showSnippetTray();
+});
+trayNext.addEventListener('click', () => {
+  if (snippetDrag || placingSnippet) return;
+  trayIndex++;
+  showSnippetTray();
+});
+
+trayPreview.addEventListener('pointerdown', event => {
+  if (event.button !== 0 || snippetDrag || placingSnippet || !pendingSnippets[trayIndex]) return;
+  trayPreview.setPointerCapture(event.pointerId);
+  snippetDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+});
+trayPreview.addEventListener('pointermove', event => {
+  if (event.pointerId !== snippetDrag?.id) return;
+  if (!snippetDrag.moved && Math.hypot(event.clientX - snippetDrag.x, event.clientY - snippetDrag.y) < 6) return;
+  if (!snippetDrag.moved) snippetGhost.src = trayPreview.src;
+  snippetDrag.moved = true;
+  snippetGhost.hidden = false;
+  snippetGhost.style.left = event.clientX + 'px';
+  snippetGhost.style.top = event.clientY + 'px';
+});
+
+async function finishSnippetDrag(event) {
+  if (event.pointerId !== snippetDrag?.id) return;
+  const moved = snippetDrag.moved;
+  snippetDrag = undefined;
+  snippetGhost.hidden = true;
+  if (event.type !== 'pointerup' || !moved ||
+      document.elementFromPoint(event.clientX, event.clientY) !== sharedCanvas) return;
+  await placeTraySnippet(event.clientX, event.clientY);
+}
+
+async function placeTraySnippet(x, y) {
+  const snippet = pendingSnippets[trayIndex];
+  if (!snippet || placingSnippet || snippetDrag) return;
+  const status = document.querySelector('#tray-status');
+  status.textContent = '';
+  placingSnippet = true;
+  try {
+    await placeNotebookSnippet(snippet.image, snippetKey(snippet), x, y, snippet.width, snippet.height);
+    pendingSnippets.splice(trayIndex, 1);
+    trayIndex = Math.max(0, Math.min(trayIndex, pendingSnippets.length - 1));
+    showSnippetTray();
+  } catch {
+    status.textContent = 'Could not place snippet. Try again.';
+  } finally {
+    placingSnippet = false;
+  }
+}
+function placeTrayFromKeyboard() {
+  const bounds = sharedCanvas.getBoundingClientRect();
+  return placeTraySnippet(bounds.left + bounds.width / 3, bounds.top + bounds.height / 3);
+}
+trayPreview.addEventListener('keydown', event => {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  event.preventDefault();
+  return placeTrayFromKeyboard();
+});
+trayPreview.addEventListener('click', event => {
+  if (event.detail === 0) return placeTrayFromKeyboard();
+});
+for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  trayPreview.addEventListener(name, finishSnippetDrag);
+}
+
+function clearLasso() {
+  lassoPointer = undefined;
+  lassoPoints = [];
+  lassoLine.removeAttribute('points');
+  lassoBox.setAttribute('visibility', 'hidden');
+  snippetActions.hidden = true;
+  snippetStatus.textContent = '';
+}
+
+function selectLassoMode(mode) {
+  lassoMode = mode;
+  lassoFreehand.setAttribute('aria-pressed', String(mode === 'freehand'));
+  lassoRectangle.setAttribute('aria-pressed', String(mode === 'rectangle'));
+  lassoTool.click();
+}
+
+lassoTool.addEventListener('click', () => lassoTool.focus());
+lassoFreehand.addEventListener('click', () => selectLassoMode('freehand'));
+lassoRectangle.addEventListener('click', () => selectLassoMode('rectangle'));
+
+function cornerRadius(width, height) {
+  return Math.min(12, width / 2, height / 2);
+}
+
+function traceLasso(event) {
+  const bounds = sharedCanvas.getBoundingClientRect();
+  const x = Math.min(bounds.width, Math.max(0, event.clientX - bounds.left));
+  const y = Math.min(bounds.height, Math.max(0, event.clientY - bounds.top));
+  if (lassoMode === 'rectangle') {
+    lassoPoints[1] = [x, y];
+    lassoPoints[0] ??= lassoPoints[1];
+    const { left, top, right, bottom } = lassoBounds();
+    const wide = right - left;
+    const tall = bottom - top;
+    for (const [key, value] of Object.entries({
+      x: left, y: top, width: wide, height: tall, rx: cornerRadius(wide, tall), visibility: 'visible',
+    })) lassoBox.setAttribute(key, value);
+  } else {
+    lassoPoints.push([x, y]);
+    lassoLine.setAttribute('points', lassoPoints.map(point => point.join(',')).join(' '));
+  }
+}
+
+function lassoBounds() {
+  const [x, y] = lassoPoints[0];
+  const area = { left: x, top: y, right: x, bottom: y };
+  for (const [px, py] of lassoPoints) {
+    area.left = Math.min(area.left, px);
+    area.top = Math.min(area.top, py);
+    area.right = Math.max(area.right, px);
+    area.bottom = Math.max(area.bottom, py);
+  }
+  return area;
+}
+
+lassoWorkspace.addEventListener('pointerdown', event => {
+  if (event.target !== sharedCanvas || event.button !== 0 || event.pointerType === 'touch' ||
+      lassoTool.hidden || lassoTool.getAttribute('aria-pressed') !== 'true') return;
+  event.stopPropagation();
+  if (lassoPointer !== undefined || snippetSend.disabled) return;
+  clearLasso();
+  lassoWorkspace.focus();
+  lassoPointer = event.pointerId;
+  sharedCanvas.setPointerCapture(lassoPointer);
+  traceLasso(event);
+}, true);
+
+lassoWorkspace.addEventListener('pointermove', event => {
+  if (event.pointerId === lassoPointer) traceLasso(event);
+}, true);
+
+lassoWorkspace.addEventListener('pointerup', event => {
+  if (event.pointerId !== lassoPointer) return;
+  traceLasso(event);
+  lassoPointer = undefined;
+  const area = lassoBounds();
+  if (area.right - area.left < 8 || area.bottom - area.top < 8 ||
+      (lassoMode === 'freehand' && lassoPoints.length < 3)) {
+    clearLasso();
+    return;
+  }
+  if (lassoMode === 'freehand') {
+    lassoLine.setAttribute('points', [...lassoPoints, lassoPoints[0]].map(point => point.join(',')).join(' '));
+  }
+  showSnippetActions(area.right + 8, area.top);
+}, true);
+
+for (const eventName of ['pointercancel', 'lostpointercapture']) {
+  lassoWorkspace.addEventListener(eventName, event => {
+    if (event.pointerId === lassoPointer) clearLasso();
+  }, true);
+}
+lassoWorkspace.addEventListener('contextmenu', event => {
+  if (snippetActions.hidden) return;
+  event.preventDefault();
+  showSnippetActions(event.clientX, event.clientY);
+  snippetSend.focus();
+});
+
+function showSnippetActions(left, top) {
+  snippetActions.hidden = false;
+  snippetActions.style.left = Math.max(8, Math.min(left, lassoWorkspace.clientWidth - snippetActions.offsetWidth - 8)) + 'px';
+  snippetActions.style.top = Math.max(8, Math.min(top, lassoWorkspace.clientHeight - snippetActions.offsetHeight - 8)) + 'px';
+}
+
+snippetSend.addEventListener('click', async () => {
+  if (!lassoPoints.length) return;
+  snippetSend.disabled = true;
+  snippetStatus.textContent = '';
+  try {
+    const { left, top, right, bottom } = lassoBounds();
+    const wide = right - left;
+    const tall = bottom - top;
+    const scale = Math.min(1440 / wide, 1440 / tall, 2);
+    const output = document.createElement('canvas');
+    output.width = Math.max(1, Math.round(wide * scale));
+    output.height = Math.max(1, Math.round(tall * scale));
+    const context = output.getContext('2d', { alpha: false });
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, output.width, output.height);
+    context.scale(output.width / wide, output.height / tall);
+    context.beginPath();
+    if (lassoMode === 'rectangle') {
+      context.roundRect(0, 0, wide, tall, cornerRadius(wide, tall));
+    } else {
+      for (const [x, y] of lassoPoints) context.lineTo(x - left, y - top);
+      context.closePath();
+    }
+    context.clip('evenodd');
+    paintNotebook(context, viewLeft + left, viewTop + top, wide, tall);
+    const image = output.toDataURL('image/jpeg', 0.92);
+    await classRequest('/api/classes/snippets', { ...classSession, image, width: wide, height: tall });
+    clearLasso();
+  } catch {
+    snippetStatus.textContent = 'Could not send snippet. Try again.';
+  } finally {
+    snippetSend.disabled = false;
+  }
+});
+
+function showStudents(students) {
+  classStudents.textContent = `Students (${students.length})`;
+  studentStatus.textContent = students.length ? '' : 'No students have joined yet.';
+  const roster = JSON.stringify(students);
+  if (lastRoster === roster) return;
+  lastRoster = roster;
+  studentsNow = students;
+  if (typeof teacherView === 'number' && !students.some(student => student.number === teacherView)) {
+    setTeacherView('overview');
+    return;
+  }
+  renderStudents();
+}
+
+function showStudentViewing(viewing) {
+  classButton.dataset.viewing = viewing;
+  const message = viewing === 'direct' ? 'Teacher is viewing your page'
+    : viewing === 'overview' ? 'Teacher has class overview open' : 'You joined the class.';
+  const label = viewing === 'joined' ? 'Class · joined' : message;
+  classRole.textContent = message;
+  classButton.setAttribute('aria-label', label);
+  classButton.title = label;
+}
+
+function setTeacherView(view) {
+  if (view === teacherView) return;
+  teacherView = view;
+  viewVersion++;
+  rememberClass();
+  renderStudents();
+}
+
+function renderStudents() {
+  const collapsed = teacherView === null;
+  if (collapsed) studentOverview.setAttribute('data-collapsed', '');
+  else studentOverview.removeAttribute('data-collapsed');
+  const toggleLabel = collapsed ? 'Expand students' : 'Collapse students';
+  studentToggle.setAttribute('aria-expanded', String(!collapsed));
+  studentToggle.setAttribute('aria-label', toggleLabel);
+  studentToggle.title = toggleLabel;
+  const focused = studentsNow.find(student => student.number === teacherView);
+  studentFocus.hidden = !focused;
+  if (focused) {
+    studentFocusName.textContent = focused.name || `Student ${focused.number}`;
+    studentFocusImage.hidden = !focused.preview;
+    if (focused.preview) studentFocusImage.src = focused.preview;
+  }
+  const activeStudent = document.activeElement?.dataset.student;
+  studentList.replaceChildren(...studentsNow.map(student => {
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    const name = student.name || `Student ${student.number}`;
+    const activity = student.recentEdit ? 'Recent edit' : 'No recent edit';
+    button.type = 'button';
+    button.dataset.student = String(student.number);
+    button.setAttribute('aria-label', `${name} · ${activity}`);
+    button.setAttribute('aria-pressed', String(teacherView === student.number));
+    button.title = `${name} · ${activity}`;
+    button.addEventListener('click', () => setTeacherView(student.number));
+    const caption = document.createElement('span');
+    caption.className = 'student-label';
+    const icon = document.createElement('span');
+    icon.className = 'student-icon';
+    const symbol = groupIcon.cloneNode(true);
+    symbol.removeAttribute('id');
+    const dot = document.createElement('span');
+    dot.className = 'student-dot';
+    dot.dataset.recent = String(Boolean(student.recentEdit));
+    icon.append(symbol, dot);
+    caption.append(icon);
+    if (!collapsed) {
+      const text = document.createElement('span');
+      text.textContent = name;
+      caption.append(text);
+    }
+    button.append(caption);
+    if (!collapsed && student.preview) {
+      const image = document.createElement('img');
+      image.src = student.preview;
+      image.alt = '';
+      button.append(image);
+    } else if (!collapsed) {
+      const pending = document.createElement('span');
+      pending.className = 'student-pending';
+      pending.textContent = 'Waiting for page';
+      button.append(pending);
+    }
+    item.append(button);
+    return item;
+  }));
+  if (activeStudent) studentList.querySelector(`[data-student="${activeStudent}"]`)?.focus();
+}
+
+async function refreshStudents() {
+  try {
+    const { students } = await classRequest('/api/classes/students', {
+      ...classSession, view: teacherView, viewVersion,
+    });
+    showStudents(students);
+  } catch {
+    studentStatus.textContent = 'Could not refresh students.';
+  } finally {
+    setTimeout(refreshStudents, 1500);
+  }
+}
+
+sharedCanvas.addEventListener('notebook-change', () => {
+  if (lassoPoints.length && !snippetSend.disabled) clearLasso();
+  previewDirty = true;
+  queuePreview();
+});
+sharedCanvas.addEventListener('notebook-tool', clearLasso);
+sharedCanvas.addEventListener('notebook-edit', () => {
+  if (classSession?.role !== 'student') return;
+  editVersion++;
+  rememberClass();
+});
+classStudents.addEventListener('click', () => {
+  if (classPanel.matches(':popover-open')) classPanel.hidePopover();
+  if (teacherView === null) setTeacherView('overview');
+  studentToggle.focus();
+});
+studentToggle.addEventListener('click', () => setTeacherView(teacherView === null ? 'overview' : null));
+studentBack.addEventListener('click', () => {
+  setTeacherView('overview');
+  studentToggle.focus();
+});
+window.addEventListener('pagehide', () => {
+  if (classSession?.role !== 'teacher' || teacherView === null) return;
+  setTeacherView(null);
+  classRequest('/api/classes/students', { ...classSession, view: null, viewVersion }, true).catch(() => {});
+});
+
+classStart.addEventListener('click', () => enterClass('/api/classes', {}));
+classJoinOption.addEventListener('click', () => {
+  classForm.hidden = !classForm.hidden;
+  classJoinOption.setAttribute('aria-expanded', String(!classForm.hidden));
+  if (!classForm.hidden) classCode.focus();
+});
+classForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const name = className.value.trim();
+  return enterClass('/api/classes/join', { code: classCode.value, ...(name && { name }) });
+});
+
+classCopy.addEventListener('click', async () => {
+  clearTimeout(copyFeedback);
+  try {
+    await navigator.clipboard.writeText(classRoomCode.textContent);
+    classStatus.textContent = 'Copied';
+    copyFeedback = setTimeout(() => { classStatus.textContent = ''; }, 1800);
+  } catch {
+    if (!classPanel.matches(':popover-open')) return;
+    classRoomCode.focus();
+    const range = document.createRange();
+    range.selectNodeContents(classRoomCode);
+    const selection = document.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    classStatus.textContent = 'Copy the selected class code.';
+  }
+});
+
+classStart.hidden = demoProfile.role !== 'teacher';
+classJoinOption.hidden = demoProfile.role !== 'student';
+if (demoProfile.role === 'student') className.value = demoProfile.name;
+resumeClass();

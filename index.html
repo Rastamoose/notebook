@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Notebook</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --outer: 24px;
+      --mist: #edf2f7;
+      --hover: #dceaf9;
+      --selected: #c3daf4;
+    }
+    body {
+      margin: 0;
+      background: #fff;
+      overscroll-behavior: none;
+      color: #22334a;
+      font: 600 0.875rem/1.4 Nunito, system-ui, sans-serif;
+    }
+    main {
+      position: relative;
+      height: 100vh;
+      height: 100dvh;
+    }
+    header {
+      position: absolute;
+      z-index: 1;
+      inset: calc(var(--outer) + env(safe-area-inset-top))
+        calc(84px + env(safe-area-inset-right)) auto calc(84px + env(safe-area-inset-left));
+      display: grid;
+      justify-items: center;
+      gap: 4px;
+      pointer-events: none;
+    }
+    .tools, .group, #pen-settings {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+    .tools {
+      box-sizing: border-box;
+      max-width: 100%;
+      flex-wrap: wrap;
+      padding: 8px;
+      border-radius: 14px;
+      background: var(--mist);
+      pointer-events: auto;
+    }
+    .group + .group { border-inline-start: 1px solid #d4dee7; padding-inline-start: 4px; }
+    #pen-options { display: none; }
+    @media (max-width: 720px) {
+      :root { --outer: 16px; }
+      header { left: calc(72px + env(safe-area-inset-left)); right: calc(72px + env(safe-area-inset-right)); }
+      .tools, .group, #pen-settings { gap: 0; }
+      #pen-options { display: grid; }
+      #pen-settings { display: none; }
+      #pen-options[aria-expanded="true"] + #pen-settings {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+      }
+    }
+    @media (max-width: 460px) {
+      header {
+        top: calc(var(--outer) + env(safe-area-inset-top) + 56px);
+        left: calc(var(--outer) + env(safe-area-inset-left));
+        right: calc(var(--outer) + env(safe-area-inset-right));
+      }
+    }
+    button {
+      display: grid;
+      place-items: center;
+      min-width: 44px;
+      min-height: 44px;
+      padding: 0 8px;
+      border: 0;
+      border-radius: 12px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+    }
+    button:enabled { cursor: pointer; }
+    button:enabled:hover { background: var(--hover); }
+    button[aria-pressed="true"], button[aria-pressed="true"]:hover {
+      background: var(--selected);
+      color: #214570;
+    }
+    button:focus-visible, input:focus-visible, #workspace:focus-visible, #tray-preview:focus-visible {
+      outline: 2px solid #285f9d;
+      outline-offset: -2px;
+    }
+    button:disabled { color: #5e6d7c; }
+    .writing-tool { display: flex; justify-content: center; align-items: center; gap: 4px; }
+    .writing-tool svg { flex: none; }
+    .writing-tool[aria-pressed="true"] svg { stroke-width: 2.4; }
+    @media (max-width: 420px) {
+      .writing-tool span { display: none; }
+    }
+    .weight::before {
+      content: "";
+      width: 17px;
+      height: var(--weight);
+      border-radius: 10px;
+      background: currentColor;
+    }
+    .swatch::before {
+      content: "";
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: var(--ink);
+    }
+    #save-status:empty { display: none; }
+    #save-status {
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: #f9fbfd;
+    }
+    #workspace {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: crosshair;
+    }
+    canvas[data-tool="hand"] { cursor: grab; }
+    canvas[data-tool="hand"]:active { cursor: grabbing; }
+    #class-button {
+      position: absolute;
+      z-index: 1;
+      top: calc(var(--outer) + env(safe-area-inset-top));
+      right: calc(var(--outer) + env(safe-area-inset-right));
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: var(--hover);
+    }
+    #profile-button {
+      position: absolute;
+      z-index: 1;
+      top: calc(var(--outer) + env(safe-area-inset-top));
+      left: calc(var(--outer) + env(safe-area-inset-left));
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: var(--mist);
+    }
+    #profile-button:hover { background: var(--hover); }
+    #profile-menu {
+      inset: calc(var(--outer) + env(safe-area-inset-top) + 56px)
+        auto auto calc(var(--outer) + env(safe-area-inset-left));
+      margin: 0;
+      padding: 8px;
+      border: 0;
+      border-radius: 16px;
+      background: var(--mist);
+      color: inherit;
+    }
+    #profile-menu a {
+      display: grid;
+      align-items: center;
+      min-height: 44px;
+      padding-inline: 12px;
+      border-radius: 12px;
+      color: inherit;
+      text-decoration: none;
+    }
+    #profile-menu a:hover { background: var(--hover); }
+    #profile-menu [aria-current="page"] { background: var(--selected); }
+    #profile-menu a:focus-visible { outline: 2px solid #285f9d; outline-offset: -2px; }
+    #class-button:hover { background: var(--selected); }
+    #class-button[data-role="teacher"] {
+      color: #214570;
+      background: #deebfa;
+    }
+    #class-button[data-role="student"] {
+      color: #185c45;
+      background: #e4f3ec;
+    }
+    #class-button[data-viewing="overview"] { color: #214570; background: var(--hover); }
+    #class-button[data-viewing="direct"] { color: #173f70; background: var(--selected); }
+    #class-overview-icon, #class-eye-icon,
+    #class-button:is([data-viewing="overview"], [data-viewing="direct"]) #class-group-icon { display: none; }
+    #class-button[data-viewing="overview"] #class-overview-icon,
+    #class-button[data-viewing="direct"] #class-eye-icon { display: block; }
+    #class-panel {
+      box-sizing: border-box;
+      width: min(19rem, calc(100% - 2 * var(--outer)));
+      max-height: calc(100dvh - var(--outer) - 64px);
+      inset: calc(var(--outer) + env(safe-area-inset-top) + 56px)
+        calc(var(--outer) + env(safe-area-inset-right)) auto auto;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      color: inherit;
+      background: transparent;
+      pointer-events: none;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      #class-panel {
+        opacity: 0;
+        transform: translateY(-4px);
+        transition: opacity 100ms ease-out, transform 100ms ease-out,
+          display 100ms allow-discrete, overlay 100ms allow-discrete;
+      }
+      #class-panel:popover-open {
+        opacity: 1;
+        transform: translateY(0);
+        transition-duration: 150ms;
+        @starting-style {
+          opacity: 0;
+          transform: translateY(-4px);
+        }
+      }
+    }
+    #class-actions:not([hidden]) { display: grid; justify-items: end; }
+    #class-actions > *, #class-result, #class-status { pointer-events: auto; }
+    #class-actions > button, #class-actions > button:hover { padding: 0; background: transparent; }
+    #class-actions > button span {
+      display: grid;
+      place-items: center;
+      min-height: 36px;
+      padding-inline: 8px;
+      border-radius: 12px;
+      background: var(--hover);
+    }
+    #class-actions > button:enabled:hover span { background: var(--selected); }
+    #class-panel label { display: block; margin-block: 12px 4px; }
+    .class-code-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+    #class-form, #class-result, #class-status {
+      padding: 12px;
+      border-radius: 12px;
+      background: var(--mist);
+    }
+    #class-panel input {
+      box-sizing: border-box;
+      min-width: 0;
+      min-height: 44px;
+      flex: 1 1 7rem;
+      padding: 8px 12px;
+      border: 1px solid #a9b9c8;
+      border-radius: 9px;
+      background: #fff;
+      color: inherit;
+      font: inherit;
+    }
+    .class-action { background: var(--hover); padding-inline: 12px; }
+    .class-action[hidden] { display: none; }
+    #class-role { margin: 0 0 8px; }
+    #class-room-code { font-size: 1.75rem; font-weight: 700; letter-spacing: 0.12em; }
+    #class-status:empty { display: none; }
+    #class-status { margin-block: 8px 0; }
+    #class-students { margin-top: 8px; }
+    #teacher-tray {
+      position: absolute;
+      z-index: 1;
+      left: calc(var(--outer) + env(safe-area-inset-left));
+      bottom: calc(var(--outer) + env(safe-area-inset-bottom));
+      padding: 12px;
+      border: 1px dashed #9aabbc;
+      border-radius: 16px;
+      background: #edf2f7;
+    }
+    #teacher-tray p, .class-sharing { margin: 4px 0 0; color: #495c70; }
+    #preview-status:empty, #tray-status:empty { display: none; }
+    #student-overview {
+      --students-top: 64px;
+      box-sizing: border-box;
+      position: absolute;
+      z-index: 1;
+      top: calc(var(--outer) + env(safe-area-inset-top) + var(--students-top));
+      right: calc(var(--outer) + env(safe-area-inset-right));
+      width: min(19rem, calc(100% - 2 * var(--outer)));
+      max-height: calc(100dvh - 2 * var(--outer) - var(--students-top));
+      overflow: auto;
+      padding: 12px;
+      border-radius: 16px;
+      background: var(--mist);
+      color: inherit;
+    }
+    @media (max-width: 460px) {
+      #student-overview { --students-top: 128px; }
+      header:has(#pen-options[aria-expanded="true"]) ~ #student-overview { --students-top: 216px; }
+    }
+    #student-overview[data-collapsed] { width: 60px; padding: 8px; }
+    #student-toggle { background: var(--hover); }
+    #student-status:empty, #student-overview[data-collapsed] #student-status { display: none; }
+    #student-list {
+      display: grid;
+      gap: 8px;
+      margin: 8px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    #student-overview:not([data-collapsed]) #student-list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    #student-list button {
+      width: 100%;
+      justify-items: start;
+      gap: 4px;
+      padding: 8px;
+      background: #fff;
+    }
+    #student-list button[aria-pressed="true"] { background: var(--selected); }
+    #student-overview[data-collapsed] #student-list button { justify-items: center; padding: 0; }
+    .student-label { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+    .student-icon { position: relative; display: grid; place-items: center; }
+    .student-dot {
+      position: absolute;
+      right: -3px;
+      bottom: -2px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #8a9bab;
+    }
+    .student-dot[data-recent="true"] { background: #287857; }
+    #student-focus:not([hidden]) { display: grid; gap: 8px; margin-top: 8px; }
+    #student-list img, #student-focus img, .student-pending {
+      box-sizing: border-box;
+      width: 100%;
+      aspect-ratio: 8 / 5;
+      border: 1px solid #d4dee7;
+      border-radius: 9px;
+      background: #fff;
+    }
+    #student-list img, #student-focus img { object-fit: contain; }
+    .student-pending { display: grid; place-items: center; padding: 8px; color: #495c70; }
+    #lasso-outline {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    #lasso-line, #lasso-box { fill: #255c9b12; stroke: #255c9b; stroke-width: 2; stroke-dasharray: 5 4; }
+    .lasso-control { position: relative; }
+    .lasso-control:has(> button[hidden]) { display: none; }
+    #lasso-settings {
+      display: none;
+      position: absolute;
+      top: 100%;
+      left: 0;
+      min-width: max-content;
+      padding: 8px;
+      border-radius: 12px;
+      background: var(--mist);
+    }
+    .lasso-control:is(:hover, :focus-within) #lasso-settings { display: grid; gap: 4px; }
+    #lasso-settings button { justify-items: start; }
+    #snippet-actions {
+      position: absolute;
+      z-index: 2;
+      max-width: calc(100% - 16px);
+      padding: 4px;
+      border-radius: 10px;
+      background: #edf2f7;
+    }
+    #snippet-status:empty { display: none; }
+    #snippet-status { margin: 4px; max-width: 15rem; }
+    .tools button[hidden], #tray-preview[hidden], #tray-navigation[hidden] { display: none; }
+    #teacher-tray { width: min(13rem, calc(100% - 42px)); }
+    #tray-count {
+      float: right;
+      border-radius: 20px;
+      padding: 2px 8px;
+      background: #dce6ef;
+      font-variant-numeric: tabular-nums;
+      font-size: 13px;
+      font-weight: 500;
+    }
+    #tray-preview {
+      display: block;
+      width: 100%;
+      max-height: 112px;
+      margin-top: 8px;
+      border-radius: 9px;
+      background: #fff;
+      object-fit: contain;
+      cursor: grab;
+      touch-action: none;
+    }
+    #tray-navigation { display: flex; justify-content: space-between; }
+    #snippet-ghost {
+      position: absolute;
+      z-index: 3;
+      width: 110px;
+      max-height: 80px;
+      pointer-events: none;
+      opacity: 0.75;
+      object-fit: contain;
+    }
+    #image-resize {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      touch-action: none;
+      cursor: nwse-resize;
+    }
+    #image-resize[hidden] { display: none; }
+    #image-resize:enabled:hover { background: transparent; }
+    #image-resize::after {
+      content: "";
+      width: 9px;
+      height: 9px;
+      border: 1px solid #fff;
+      border-radius: 50%;
+      background: #255c9b;
+    }
+    #image-frame {
+      box-sizing: border-box;
+      position: absolute;
+      border: 1px dashed #255c9b;
+      border-radius: 4px;
+      pointer-events: none;
+    }
+    #image-actions {
+      position: absolute;
+      display: flex;
+      width: max-content;
+      padding: 4px;
+      border-radius: 12px;
+      background: var(--mist);
+    }
+    #image-actions[hidden], #image-paste[hidden] { display: none; }
+  </style>
+  <script>
+    const profileId = new URLSearchParams(location.search).get('profile');
+    const studentNumber = /^student-([1-3])$/.exec(profileId ?? '')?.[1];
+    const demoProfile = studentNumber
+      ? { id: profileId, role: 'student', name: 'Student ' + studentNumber, badge: 'S' + studentNumber }
+      : { id: 'teacher', role: 'teacher', name: 'Teacher', badge: 'T' };
+  </script>
+  <script src="notebook.js" defer></script>
+  <script src="classroom.js" defer></script>
+</head>
+<body>
+  <main aria-label="Notebook">
+    <button id="profile-button" type="button" popovertarget="profile-menu" aria-label="Switch demo profile">T</button>
+    <nav id="profile-menu" popover aria-label="Demo profiles">
+      <a href="?profile=teacher" data-profile="teacher">Teacher</a>
+      <a href="?profile=student-1" data-profile="student-1">Student 1</a>
+      <a href="?profile=student-2" data-profile="student-2">Student 2</a>
+      <a href="?profile=student-3" data-profile="student-3">Student 3</a>
+    </nav>
+    <header>
+      <div class="tools" role="group" aria-label="Writing tools">
+        <div class="group" role="group" aria-label="Mode">
+          <button class="writing-tool" type="button" data-tool="pen" aria-pressed="true" aria-label="Pen" title="Pen">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m15 5 4 4M4 20l4-1 12-12a2.8 2.8 0 0 0-4-4L4 15l-1 5h1Z"/>
+            </svg><span>Pen</span>
+          </button>
+          <div class="lasso-control">
+          <button class="writing-tool" id="class-lasso" type="button" data-tool="lasso"
+                  aria-pressed="false" aria-label="Lasso" title="Lasso" hidden>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <ellipse cx="12" cy="9" rx="8" ry="5.5" stroke-dasharray="2.8 2.4"/>
+              <path d="M9 14c0 5 4 6 6 4s-2-4-3-1c-1 2 2 4 6 4"/>
+            </svg><span>Lasso</span>
+          </button>
+          <div id="lasso-settings" role="group" aria-label="Lasso shape">
+            <button id="lasso-freehand" type="button" aria-pressed="true">Freehand</button>
+            <button id="lasso-rectangle" type="button" aria-pressed="false">Rounded rectangle</button>
+          </div>
+          </div>
+          <button class="writing-tool" type="button" data-tool="hand" aria-pressed="false" aria-label="Hand" title="Hand">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7 12V7a1.5 1.5 0 0 1 3 0v4-6a1.5 1.5 0 0 1 3 0v6-5a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v5c0 4-2 7-6 7h-1c-3 0-4-2-6-4l-2-3a1.5 1.5 0 0 1 2-2l1 1"/>
+            </svg><span>Hand</span>
+          </button>
+          <button class="writing-tool" id="undo" type="button" aria-label="Undo" title="Undo" disabled>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 6 4 11l5 5M4 11h10a5 5 0 0 1 0 10"/>
+            </svg><span>Undo</span>
+          </button>
+        </div>
+        <button id="pen-options" type="button" aria-expanded="false" aria-controls="pen-settings"
+                aria-label="Pen options" title="Pen options">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 6h7m4 0h5M4 12h3m4 0h9M4 18h11m4 0h1M11 4v4m-4 2v4m8 2v4"/>
+          </svg>
+        </button>
+        <div id="pen-settings" role="group" aria-label="Pen options">
+        <div class="group" role="group" aria-label="Stroke width">
+          <button type="button" class="weight" data-width="1.25" style="--weight: 1px" aria-label="Thin stroke" title="Thin stroke" aria-pressed="false"></button>
+          <button type="button" class="weight" data-width="2.5" style="--weight: 3px" aria-label="Medium stroke" title="Medium stroke" aria-pressed="true"></button>
+          <button type="button" class="weight" data-width="6" style="--weight: 6px" aria-label="Thick stroke" title="Thick stroke" aria-pressed="false"></button>
+        </div>
+        <div class="group" role="group" aria-label="Ink colour">
+          <button type="button" class="swatch" data-color="#243149" style="--ink: #243149" aria-label="Black ink" title="Black ink" aria-pressed="true"></button>
+          <button type="button" class="swatch" data-color="#255c9b" style="--ink: #255c9b" aria-label="Blue ink" title="Blue ink" aria-pressed="false"></button>
+          <button type="button" class="swatch" data-color="#a53442" style="--ink: #a53442" aria-label="Red ink" title="Red ink" aria-pressed="false"></button>
+          <button type="button" class="swatch" data-color="#257354" style="--ink: #257354" aria-label="Green ink" title="Green ink" aria-pressed="false"></button>
+        </div>
+        </div>
+      </div>
+      <span id="save-status" role="status"></span>
+    </header>
+    <div id="workspace" role="region" aria-label="Scrollable notebook page" tabindex="0">
+      <canvas aria-label="Drawing surface">
+        A browser with Canvas support is needed to write on this page.
+      </canvas>
+      <svg id="lasso-outline" aria-hidden="true">
+        <polyline id="lasso-line"/><rect id="lasso-box" visibility="hidden"/>
+      </svg>
+      <div id="image-frame" aria-hidden="true" hidden></div>
+      <button id="image-resize" type="button" aria-label="Resize placed snippet" hidden></button>
+      <div id="image-actions" role="group" aria-label="Selected snippet" hidden>
+        <button id="image-copy" type="button" aria-keyshortcuts="Control+C">Copy</button>
+        <button id="image-paste" type="button" aria-keyshortcuts="Control+V" hidden>Paste</button>
+        <button id="image-delete" type="button" aria-keyshortcuts="Delete">Delete</button>
+      </div>
+    </div>
+    <div id="snippet-actions" hidden>
+      <button id="snippet-send" class="class-action" type="button">Send to class</button>
+      <p id="snippet-status" role="status"></p>
+    </div>
+    <button id="class-button" type="button" popovertarget="class-panel" aria-label="Class" title="Class">
+      <svg id="class-group-icon" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"
+           fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="9" cy="7" r="3"/>
+        <path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 4.2a3 3 0 0 1 0 5.6M21 19v-2a4 4 0 0 0-3-3.9"/>
+      </svg>
+      <svg id="class-overview-icon" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"
+           fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+        <rect x="3" y="4" width="8" height="7" rx="2"/><rect x="13" y="4" width="8" height="7" rx="2"/>
+        <rect x="3" y="13" width="8" height="7" rx="2"/><rect x="13" y="13" width="8" height="7" rx="2"/>
+      </svg>
+      <svg id="class-eye-icon" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"
+           fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+        <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/>
+        <circle cx="12" cy="12" r="2.5"/>
+      </svg>
+    </button>
+    <div id="class-panel" popover role="group" aria-label="Class options">
+      <div id="class-actions">
+        <button id="class-join-option" class="class-action" type="button"
+                aria-controls="class-form" aria-expanded="false"><span>Join class</span></button>
+        <form id="class-form" hidden>
+          <label for="class-name">Your name (optional)</label>
+          <input id="class-name" maxlength="40" autocomplete="name">
+          <label for="class-code">Class code</label>
+          <div class="class-code-row">
+            <input id="class-code" required minlength="6" maxlength="6" autocomplete="off" spellcheck="false">
+            <button id="class-join" class="class-action" type="submit">Join class</button>
+          </div>
+          <p class="class-sharing">Joining shares a preview of your visible page with your teacher.</p>
+        </form>
+        <button id="class-start" class="class-action" type="button"><span>Create class</span></button>
+      </div>
+      <div id="class-result" hidden>
+        <p id="class-role"></p>
+        <div class="class-code-row">
+          <strong id="class-room-code" tabindex="-1"></strong>
+          <button id="class-copy" class="class-action" type="button" hidden>Copy code</button>
+        </div>
+        <button id="class-students" class="class-action" type="button" aria-controls="student-overview" hidden>Students (0)</button>
+      </div>
+      <p id="class-status" role="status"></p>
+    </div>
+    <aside id="teacher-tray" aria-label="From your teacher" hidden>
+      <span id="tray-count" hidden></span>
+      <strong>From your teacher</strong>
+      <p id="tray-empty">Snippets will appear here.</p>
+      <img id="tray-preview" alt="Handwritten snippet from your teacher" role="button" tabindex="0"
+           aria-label="Place teacher snippet" draggable="false" hidden>
+      <div id="tray-navigation" hidden>
+        <button id="tray-previous" type="button" aria-label="Previous snippet">‹</button>
+        <button id="tray-next" type="button" aria-label="Next snippet">›</button>
+      </div>
+      <p id="preview-status" role="status"></p>
+      <p id="tray-status" role="status"></p>
+    </aside>
+    <img id="snippet-ghost" alt="" hidden>
+    <aside id="student-overview" aria-label="Students" data-collapsed hidden>
+      <button id="student-toggle" type="button" aria-controls="student-list" aria-expanded="false"
+              aria-label="Expand students" title="Expand students">
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"
+             fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+          <rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16m-7-5-3-3 3-3"/>
+        </svg>
+      </button>
+      <div id="student-focus" hidden>
+        <button id="student-back" type="button">Back to students</button>
+        <strong id="student-focus-name"></strong>
+        <img id="student-focus-image" alt="Focused notebook preview">
+      </div>
+      <p id="student-status" role="status"></p>
+      <ul id="student-list"></ul>
+    </aside>
+  </main>
+  <script>
+    const profileButton = document.querySelector('#profile-button');
+    profileButton.textContent = demoProfile.badge;
+    profileButton.setAttribute('aria-label', 'Switch demo profile. Current: ' + demoProfile.name);
+    profileButton.title = 'Demo profile: ' + demoProfile.name;
+    document.querySelector('[data-profile="' + demoProfile.id + '"]').setAttribute('aria-current', 'page');
+    window.addEventListener('pageshow', event => {
+      if (event.persisted) location.reload();
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,196 @@
+import argparse
+import base64
+import binascii
+import json
+import math
+import re
+import secrets
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Lock
+from time import monotonic
+from urllib.parse import urlsplit
+
+
+ROOT = Path(__file__).resolve().parent
+ASSETS = {
+    '/': ('index.html', 'text/html; charset=utf-8'),
+    '/index.html': ('index.html', 'text/html; charset=utf-8'),
+    '/notebook.js': ('notebook.js', 'text/javascript; charset=utf-8'),
+    '/classroom.js': ('classroom.js', 'text/javascript; charset=utf-8'),
+}
+PREVIEW_PREFIX = 'data:image/jpeg;base64,'
+PRESENCE_SECONDS = 20
+VIEW_SECONDS = 6
+RECENT_EDIT_SECONDS = 30
+
+
+class ClassroomServer(ThreadingHTTPServer):
+    def __init__(self, address):
+        self.rooms = {}
+        self.room_lock = Lock()
+        super().__init__(address, ClassroomHandler)
+
+
+class ClassroomHandler(BaseHTTPRequestHandler):
+    def respond(self, status, data, content_type):
+        self.send_response(status)
+        self.send_header('Content-Type', content_type)
+        self.send_header('Content-Length', str(len(data)))
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        self.wfile.write(data)
+
+    def send_json(self, status, **data):
+        self.respond(status, json.dumps(data).encode(), 'application/json')
+
+    def do_GET(self):
+        asset = ASSETS.get(urlsplit(self.path).path)
+        if not asset:
+            self.send_error(404)
+            return
+        filename, content_type = asset
+        self.respond(200, (ROOT / filename).read_bytes(), content_type)
+
+    def do_POST(self):
+        path = urlsplit(self.path).path
+        page_paths = ('/api/classes/preview', '/api/classes/students', '/api/classes/snippets')
+        if path not in ('/api/classes', '/api/classes/join', *page_paths):
+            self.send_json(404, error='Unknown classroom action.')
+            return
+        if self.headers.get_content_type() != 'application/json':
+            self.send_json(415, error='Send a JSON request.')
+            return
+        try:
+            length = int(self.headers.get('Content-Length', '0'))
+            limit = 1_000_000 if path == '/api/classes/snippets' else 120_000 if path == '/api/classes/preview' else 256
+            if not 0 < length <= limit:
+                raise ValueError
+            data = json.loads(self.rfile.read(length))
+            if not isinstance(data, dict):
+                raise ValueError
+        except (ValueError, UnicodeError):
+            self.send_json(400, error='Invalid classroom request.')
+            return
+        if path in page_paths:
+            self.page_request(path, data)
+            return
+
+        starting = path == '/api/classes'
+        role = 'teacher' if starting else 'student'
+        code = data.get('code')
+        name = data.get('name', '')
+        if not starting:
+            code = code.strip().upper() if isinstance(code, str) else ''
+            if not re.fullmatch(r'[A-F0-9]{6}', code):
+                self.send_json(400, error='Enter a six-character class code.')
+                return
+            if not isinstance(name, str) or len(name) > 40:
+                self.send_json(400, error='Enter a name up to 40 characters.')
+                return
+
+        with self.server.room_lock:
+            if starting:
+                code = secrets.token_hex(3).upper()
+                while code in self.server.rooms:
+                    code = secrets.token_hex(3).upper()
+                self.server.rooms[code] = {'members': {}, 'snippets': [], 'view': None,
+                                           'viewVersion': 0, 'teacherSeen': None}
+            room = self.server.rooms.get(code)
+            if room is not None:
+                member = secrets.token_urlsafe(24)
+                members = room['members']
+                members[member] = {
+                    'role': role, 'number': len(members), 'preview': None, 'seen': monotonic(),
+                    'name': name.strip() if not starting else '', 'editVersion': 0, 'lastEdit': None,
+                }
+
+        if room is None:
+            self.send_json(404, error='Class not found. Check the code with your teacher.')
+        else:
+            self.send_json(201 if starting else 200, code=code, role=role, member=member)
+
+    def page_request(self, path, data):
+        code, token = data.get('code'), data.get('member')
+        if not isinstance(code, str) or not isinstance(token, str):
+            self.send_json(400, error='Invalid classroom membership.')
+            return
+        uploading = path == '/api/classes/preview'
+        sending = path == '/api/classes/snippets'
+        role = 'student' if uploading else 'teacher'
+        status, result = 403, {'error': 'This classroom action is unavailable to you.'}
+        with self.server.room_lock:
+            room = self.server.rooms.get(code)
+            member = room and room['members'].get(token)
+            if member and member['role'] == role:
+                now = monotonic()
+                if uploading:
+                    preview = data.get('preview')
+                    after = data.get('after', 0)
+                    edit_version = data.get('editVersion', 0)
+                    if type(after) is not int or after < 0 or type(edit_version) is not int or edit_version < 0:
+                        status, result = 400, {'error': 'Invalid snippet position.'}
+                    elif 'preview' not in data or valid_preview(preview):
+                        if 'preview' in data:
+                            member['preview'] = preview
+                        member['seen'] = now
+                        if edit_version > member['editVersion']:
+                            member['editVersion'], member['lastEdit'] = edit_version, now
+                        viewing = 'joined'
+                        if room['view'] is not None and now - room['teacherSeen'] < VIEW_SECONDS:
+                            viewing = 'direct' if room['view'] == member['number'] else 'overview'
+                        status, result = 200, {'snippets': room['snippets'][after:after + 5], 'viewing': viewing}
+                    else:
+                        status, result = 400, {'error': 'Invalid notebook preview.'}
+                elif sending:
+                    image = data.get('image')
+                    width, height = data.get('width'), data.get('height')
+                    size_valid = all(type(value) in (int, float) and 0 < value <= 20_000
+                                     and math.isfinite(value) for value in (width, height))
+                    if size_valid and valid_preview(image):
+                        number = len(room['snippets']) + 1
+                        room['snippets'].append({'number': number, 'image': image, 'width': width, 'height': height})
+                        status, result = 201, {'number': number}
+                    else:
+                        status, result = 400, {'error': 'Invalid snippet image.'}
+                else:
+                    students = [entry for entry in room['members'].values()
+                                if entry['role'] == 'student' and now - entry['seen'] <= PRESENCE_SECONDS]
+                    view, version = data.get('view'), data.get('viewVersion', 0)
+                    if (view is not None and view != 'overview' and (type(view) is not int or view < 1)
+                            or type(version) is not int or version < 0):
+                        status, result = 400, {'error': 'Invalid teacher view.'}
+                    else:
+                        if version >= room['viewVersion']:
+                            if type(view) is int and not any(entry['number'] == view for entry in students):
+                                view = 'overview'
+                            room['view'], room['viewVersion'], room['teacherSeen'] = view, version, now
+                        status, result = 200, {'students': [
+                            {'number': entry['number'], 'name': entry['name'], 'preview': entry['preview'],
+                             'recentEdit': entry['lastEdit'] is not None and now - entry['lastEdit'] < RECENT_EDIT_SECONDS}
+                            for entry in students
+                        ]}
+        self.send_json(status, **result)
+
+
+def valid_preview(preview):
+    if not isinstance(preview, str) or not preview.startswith(PREVIEW_PREFIX):
+        return False
+    try:
+        image = base64.b64decode(preview[len(PREVIEW_PREFIX):], validate=True)
+    except (ValueError, binascii.Error):
+        return False
+    return image.startswith(b'\xff\xd8\xff') and image.endswith(b'\xff\xd9')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description='Run the notebook and classroom server.')
+    parser.add_argument('--bind', default='127.0.0.1')
+    parser.add_argument('--port', default=8000, type=int)
+    args = parser.parse_args()
+    with ClassroomServer((args.bind, args.port)) as server:
+        print(f'Notebook serving on http://{args.bind}:{server.server_port}', flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass

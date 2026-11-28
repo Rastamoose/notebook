@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-11-28T13:27:52.327Z",
+        "reason": "Code review: the tray image is hidden while empty and showSnippetTray supplies the received snippet image when displayed."
+      }
+    ]
+  }
+}
