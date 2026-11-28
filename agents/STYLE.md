@@ -14,7 +14,7 @@ Use a 36 px visible pill inside a 44 px pen target so the 48 px circle remains t
 
 | Element | Starting value |
 |---|---|
-| Paper and ink | White paper, deep blue-black labels and icons (#22334A) |
+| Paper and ink | Warm off-white paper (#FAF9F6), deep blue-black labels and icons (#22334A) |
 | Controls | Cool mist (#EDF2F7) at rest, powder blue (#DCEAF9) on hover, stronger blue (#C3DAF4) for selection. Pair the selected tool with a distinct icon treatment. |
 | Type | Nunito, falling back to system sans-serif. Use 14 px semibold labels and 13 px medium counters. Tabular numerals keep counts steady as they change. |
 | Shape and spacing | 12 px corners on small rectangles, 16 px on trays, fully round circles and count pills. Use 4, 8, 12, 16 and 24 px spacing steps. |
@@ -26,7 +26,7 @@ Use solid fills throughout. Leave out gradients, gloss and elevation shadows. Re
 
 - **Writing bar.** Float one compact bar above the paper. Group Pen, Lasso and Hand together. Put Undo beside the editing tools. Selecting Lasso highlights it in place. Finishing a selection reveals a small “Send to class” action beside the selected ink. Class membership controls belong to the detached circle.
 - **Dropbox.** Anchor the tray at the lower left using the same outer gutter. Use a grey-blue fill, fine dashed edge, white thumbnails and “2 of 3” pill inside the upper-right corner. Show several thumbnails side by side and scroll horizontally at the tray’s width limit. Keep thumbnail heights bounded.
-- **Image and snippet selection.** Use a light solid border on placed items and a pale blue fill with a thick, rounded outline on the selected frame. Use a small round resize dot with a 44 px pen target. Keep Copy, Paste and Delete in a flat strip beside the selection. Offer Send to class in the same strip while teaching.
+- **Image and snippet selection.** Use a light solid border on placed items and four short black tabs centred on the edges of the selected frame. Use a small round resize dot with a 44 px pen target. Keep Copy, Paste and Delete in a flat strip beside the selection. Offer Send to class in the same strip while teaching.
 - **Teacher sidebar.** Repeat the same rounded icon targets in the collapsed rail. On expansion, align each name with its preview. The focused student gets a stronger tint. The student’s class circle uses distinct group, overview and eye symbols alongside the agreed state colours.
 - **Narrow and split-screen.** Preserve type and pen target sizes. First reduce gaps, then tuck secondary pen settings behind their tool. Reserve the class circle’s footprint. Keep Pen and Lasso reachable and avoid a lone Undo wrapping onto another line.
 

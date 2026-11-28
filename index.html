@@ -14,7 +14,7 @@
     }
     body {
       margin: 0;
-      background: #fff;
+      background: #faf9f6;
       overscroll-behavior: none;
       color: #22334a;
       font: 600 0.875rem/1.4 Nunito, system-ui, sans-serif;
@@ -433,12 +433,29 @@
     #image-frame {
       box-sizing: border-box;
       position: absolute;
-      border-radius: 8px;
-      outline: 4px solid #5b8dc4;
-      background: #dceaf966;
-      mix-blend-mode: multiply;
       pointer-events: none;
     }
+    #image-frame span {
+      position: absolute;
+      border-radius: 99px;
+      background: #171717;
+    }
+    #image-frame span:nth-child(-n+2) {
+      left: 50%;
+      width: min(30%, 112px);
+      height: 4px;
+      transform: translate(-50%, -50%);
+    }
+    #image-frame span:nth-child(n+3) {
+      top: 50%;
+      width: 4px;
+      height: min(30%, 112px);
+      transform: translate(-50%, -50%);
+    }
+    #image-frame span:nth-child(1) { top: 0; }
+    #image-frame span:nth-child(2) { top: 100%; }
+    #image-frame span:nth-child(3) { left: 0; }
+    #image-frame span:nth-child(4) { left: 100%; }
     #image-actions {
       position: absolute;
       display: flex;
@@ -477,7 +494,8 @@
           <button class="writing-tool" type="button" data-tool="pen" aria-pressed="true" aria-label="Pen" title="Pen">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                  stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="m15 5 4 4M4 20l4-1 12-12a2.8 2.8 0 0 0-4-4L4 15l-1 5h1Z"/>
+              <path d="m14 4 6 6-2 7-11 3-3-3L7 6l7-2Zm-9 15 6-6m3-9 2-2 6 6-2 2"/>
+              <circle cx="12" cy="12" r="1.4"/>
             </svg><span>Pen</span>
           </button>
           <div class="lasso-control">
@@ -485,8 +503,8 @@
                   aria-pressed="false" aria-label="Lasso" title="Lasso" hidden>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                  stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <ellipse cx="12" cy="9" rx="8" ry="5.5" stroke-dasharray="2.8 2.4"/>
-              <path d="M9 14c0 5 4 6 6 4s-2-4-3-1c-1 2 2 4 6 4"/>
+              <path d="M8 14c-3 0-5-2-5-5 0-4 4-6 9-6s9 2 9 6-4 6-9 6h-1"/>
+              <path d="M9 14c-1 3 1 5 3 5 3 0 3-3 1-3-2 0-2 5 5 5"/>
             </svg><span>Lasso</span>
           </button>
           <div id="lasso-settings" role="group" aria-label="Lasso shape">
@@ -503,7 +521,7 @@
           <button class="writing-tool" id="undo" type="button" aria-label="Undo" title="Undo" disabled>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                  stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M9 6 4 11l5 5M4 11h10a5 5 0 0 1 0 10"/>
+              <path d="M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3"/>
             </svg><span>Undo</span>
           </button>
           <button class="writing-tool" id="add-image" type="button" aria-label="Add image" title="Add image">
@@ -546,7 +564,7 @@
       <svg id="lasso-outline" aria-hidden="true">
         <polyline id="lasso-line"/><rect id="lasso-box" visibility="hidden"/>
       </svg>
-      <div id="image-frame" aria-hidden="true" hidden></div>
+      <div id="image-frame" aria-hidden="true" hidden><span></span><span></span><span></span><span></span></div>
       <button id="image-resize" type="button" aria-label="Resize selection" hidden></button>
       <div id="image-actions" role="group" aria-label="Selected item" hidden>
         <button id="image-copy" type="button" aria-keyshortcuts="Control+C">Copy</button>
