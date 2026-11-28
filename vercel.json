@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/api/classes",
+      "destination": "https://washington-joke-inspection-supply.trycloudflare.com/api/classes"
+    },
+    {
+      "source": "/api/classes/:path*",
+      "destination": "https://washington-joke-inspection-supply.trycloudflare.com/api/classes/:path*"
+    }
+  ]
+}
