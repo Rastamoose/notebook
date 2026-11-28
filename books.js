@@ -24,6 +24,11 @@ function currentPageId() {
   return openBook?.lastPage;
 }
 
+function newPageId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)),
+    byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 function pageKey(id) {
   return (id === starterId && starterStorageKey) || booksKey + '.page.' + id;
 }
@@ -134,9 +139,11 @@ function visitPage(book, id = book.lastPage, append = false) {
   return navigate(async () => {
     if (!(await leavePage())) return;
     const next = { ...book, lastPage: id, pages: append ? [...book.pages, { id }] : book.pages };
-    const updated = books.some(entry => entry.id === book.id)
-      ? books.map(entry => entry.id === book.id ? next : entry) : [...books, next];
-    if (!(await saveBooks(updated))) return;
+    const existing = books.find(entry => entry.id === book.id);
+    if (!existing || append || existing.lastPage !== id) {
+      const updated = existing ? books.map(entry => entry.id === book.id ? next : entry) : [...books, next];
+      if (!(await saveBooks(updated))) return;
+    }
     if (openBook?.id !== next.id) togglePages(false);
     openBook = next;
     openSavedPage(pageKey(id));
@@ -223,7 +230,7 @@ function turnPage(step) {
   const index = openBook.pages.findIndex(entry => entry.id === openBook.lastPage) + step;
   if (index < 0) return;
   const next = openBook.pages[index];
-  return next ? visitPage(openBook, next.id) : visitPage(openBook, crypto.randomUUID(), true);
+  return next ? visitPage(openBook, next.id) : visitPage(openBook, newPageId(), true);
 }
 
 function hasSavedSnippet(key) {
@@ -241,7 +248,7 @@ function hasSavedSnippet(key) {
 
 document.querySelector('#new-book').addEventListener('click', () => {
   if (!books) return;
-  const id = crypto.randomUUID();
+  const id = newPageId();
   return visitPage({ id, title: 'New notebook', color: coverColors[books.length % coverColors.length],
     lastPage: id, pages: [{ id }] });
 });
@@ -296,7 +303,7 @@ document.addEventListener('visibilitychange', () => {
 try {
   books = loadBooks();
   renderShelf();
-  if (profileId) void visitPage(books[0]);
+  void visitPage(books[0]);
 } catch {
   booksStatus.textContent = 'Could not open the notebook shelf. Check browser storage and reload.';
 }

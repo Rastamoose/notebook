@@ -231,13 +231,13 @@ def valid_preview(preview):
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description='Run the notebook and classroom server.')
+    parser = argparse.ArgumentParser(description='Run the Binder server.')
     parser.add_argument('--bind', default='127.0.0.1')
     parser.add_argument('--port', default=8000, type=int)
     parser.add_argument('--records', type=Path, help='Directory for ended class records')
     args = parser.parse_args()
     with ClassroomServer((args.bind, args.port), args.records) as server:
-        print(f'Notebook serving on http://{args.bind}:{server.server_port}', flush=True)
+        print(f'Binder serving on http://{args.bind}:{server.server_port}', flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

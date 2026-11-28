@@ -1,4 +1,4 @@
-# Notebook plan
+# Binder plan
 
 Opening the notebook should feel like opening a paper notebook with a pen already in hand.
 
@@ -70,7 +70,7 @@ See the [classroom walkthrough](CLASSROOM-DRAFT.md) for interaction details.
 
 ## Public website and notebook entry
 
-- [x] Use **Notebook** as the working name. Home is the notebook shelf. Show named covers, “New notebook” and the secondary “Try class demo” action. Start with one usable book called “My notebook”. Put its editable title on its cover. Give each book a solid cover colour and a narrow spine. Omit taglines and introductory copy.
+- [x] Name the product **Binder**. Open directly into the starter notebook on its last page. Put the shelf behind Notebooks. Show named covers, “New notebook” and the secondary “Try class demo” action. Start with one usable book called “My notebook”. Put its editable title on its cover. Give each book a solid cover colour and a narrow spine. Omit taglines and introductory copy.
 - [x] Opening a cover takes the visitor to the last page used in that book, with the pen ready. A small “Notebooks” control returns to the shelf. Keep the same shelf and page controls for teachers and students.
 - [x] Keep class creation and joining in the existing class circle. Keep the role switcher accessible for the pitch through an explicit demo entry. A normal visitor can write before making any class choice.
 - [ ] Serve the home, editor and classroom API together from one public HTTPS origin. Verify from a fresh browser that the submitted link opens, drawing survives leaving and returning, and a second device can join a class and receive a snippet. Verify the teacher session record separately before promising session history. Live rooms currently reset on server restart.

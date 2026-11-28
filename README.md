@@ -1,9 +1,9 @@
-# Notebook plan
+# Binder
 
 Run `python3 classroom_server.py` from this directory and open
-[http://localhost:8000](http://localhost:8000). Open **My notebook** or create a
-new book from the shelf. Edit a title on its cover. **Notebooks** returns to the
-shelf. The bottom pager turns pages or adds a blank page. Tap the page count
+[http://localhost:8000](http://localhost:8000). Binder opens directly into
+**My notebook**. Use **Notebooks** to open the shelf, create a book, or edit a
+title on its cover. The bottom pager turns pages or adds a blank page. Tap the page count
 or the upper-left **Pages** icon to open the thumbnail rail and add a divider.
 
 Use **Try class demo** on the shelf to show the profile switcher. Teacher and

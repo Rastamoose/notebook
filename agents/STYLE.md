@@ -1,4 +1,4 @@
-# Notebook styling guide
+# Binder styling guide
 
 The first thing a presenter should see is paper they can write on. Give the controls personality through rounded lettering, solid colour and small movements that explain what just happened. Keep the middle of the page open for handwriting.
 
