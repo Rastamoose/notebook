@@ -9,6 +9,7 @@
       color-scheme: light;
       --outer: 24px;
       --mist: #edf2f7;
+      --floating-control: #dce6f1;
       --hover: #dceaf9;
       --selected: #c3daf4;
     }
@@ -46,7 +47,7 @@
       flex-wrap: wrap;
       padding: 8px;
       border-radius: 14px;
-      background: var(--mist);
+      background: var(--floating-control);
       pointer-events: auto;
     }
     .group + .group { border-inline-start: 1px solid #d4dee7; padding-inline-start: 4px; }
@@ -139,7 +140,7 @@
       width: 48px;
       height: 48px;
       border-radius: 50%;
-      background: var(--hover);
+      background: var(--floating-control);
     }
     #profile-button {
       position: absolute;
@@ -149,9 +150,9 @@
       width: 48px;
       height: 48px;
       border-radius: 50%;
-      background: var(--mist);
+      background: var(--floating-control);
     }
-    #profile-button:hover { background: var(--hover); }
+    #profile-button:hover { background: var(--selected); }
     #profile-menu {
       inset: calc(var(--outer) + env(safe-area-inset-top) + 56px)
         auto auto calc(var(--outer) + env(safe-area-inset-left));
@@ -177,11 +178,11 @@
     #class-button:hover { background: var(--selected); }
     #class-button[data-role="teacher"] {
       color: #214570;
-      background: #deebfa;
+      background: #cfe1f5;
     }
     #class-button[data-role="student"] {
       color: #185c45;
-      background: #e4f3ec;
+      background: #d6eae0;
     }
     #class-button[data-viewing="overview"] { color: #214570; background: var(--hover); }
     #class-button[data-viewing="direct"] { color: #173f70; background: var(--selected); }
