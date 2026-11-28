@@ -56,8 +56,10 @@ See the [classroom walkthrough](CLASSROOM-DRAFT.md) for interaction details.
 
 - [x] Add a local demo switcher for Teacher and Student 1–3, with separate saved notebook pages and per-tab class resume.
 - [x] Place Lasso in the top writing toolbar alongside Pen and Hand. After the teacher circles ink, show “Send to class” beside the selection.
-- [x] Offer Freehand and Rounded rectangle from the Lasso control. Export a crisp snippet at the selection’s original page size and let students move it with Hand.
-- [x] Give selected snippets a dashed outline, a small round resize handle, and Copy, Paste and Delete actions.
+- [x] Offer Freehand and Rectangle from the Lasso control. Rectangle keeps rounded corners. Export a crisp snippet at the selection’s original page size and let students move it with Hand.
+- [x] Give placed snippets a light border and shade the selected frame. Keep the small round resize handle and Copy, Paste and Delete actions.
+- [x] Undo and redo snippet placement, move, resize, paste and delete in the same history as ink.
+- [x] Show side-by-side previews in a bounded student tray and a read-only tray for the teacher’s sent snippets.
 - [ ] Rehearse this sequence in order: create a class and join two students; send a handwritten question to both; have A place, resize and answer it while B leaves it in the tray; inspect A’s working and send a hint; end class and reopen A’s saved answer. Check the teacher’s final board and both sent snippets backstage. The [stage script](DEMO.md) includes the example question.
 - [x] Apply the [notebook styling guide](STYLE.md) and review the detached class circle, individual pop-outs and top toolbar at full and split-screen widths.
   - Reviewed the Class menu at 1280 px and the Lasso controls and delivered-snippet tray at 640 px in Firefox. Recheck with the sidebar on the presentation display.

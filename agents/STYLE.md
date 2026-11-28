@@ -25,8 +25,8 @@ Use solid fills throughout. Leave out gradients, gloss and elevation shadows. Re
 ## Apply it across the workspace
 
 - **Writing bar.** Float one compact bar above the paper. Group Pen, Lasso and Hand together. Put Undo beside the editing tools. Selecting Lasso highlights it in place. Finishing a selection reveals a small “Send to class” action beside the selected ink. Class membership controls belong to the detached circle.
-- **Dropbox.** Anchor the tray at the lower left using the same outer gutter. Use a grey-blue fill, fine dashed edge, white thumbnail and “2 of 3” pill inside the upper-right corner. The ink preview is the largest element in the tray.
-- **Snippet selection.** Use a thin dashed frame and a small round resize dot with a 44 px pen target. Keep Copy, Paste and Delete in a flat strip beside the selection.
+- **Dropbox.** Anchor the tray at the lower left using the same outer gutter. Use a grey-blue fill, fine dashed edge, white thumbnails and “2 of 3” pill inside the upper-right corner. Show several thumbnails side by side and scroll horizontally at the tray’s width limit. Keep thumbnail heights bounded.
+- **Snippet selection.** Use a light solid border on placed snippets and a pale blue fill across the selected frame. Use a small round resize dot with a 44 px pen target. Keep Copy, Paste and Delete in a flat strip beside the selection.
 - **Teacher sidebar.** Repeat the same rounded icon targets in the collapsed rail. On expansion, align each name with its preview. The focused student gets a stronger tint. The student’s class circle uses distinct group, overview and eye symbols alongside the agreed state colours.
 - **Narrow and split-screen.** Preserve type and pen target sizes. First reduce gaps, then tuck secondary pen settings behind their tool. Reserve the class circle’s footprint. Keep Pen and Lasso reachable and avoid a lone Undo wrapping onto another line.
 

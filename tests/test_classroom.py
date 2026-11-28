@@ -95,6 +95,10 @@ class ClassroomTest(unittest.TestCase):
             ])
             status, result = self.request('POST', '/api/classes/preview', {**student, 'after': 2})
             self.assertEqual((status, result['snippets']), (200, [{'number': 3, **payload}]))
+        status, result = self.request('POST', '/api/classes/students', {**teacher, 'after': 1})
+        self.assertEqual((status, result['snippets']), (200, [
+            {'number': 2, **payload}, {'number': 3, **payload},
+        ]))
 
     def test_sidebar_view_and_recent_edit_follow_the_active_teacher(self):
         with patch('classroom_server.monotonic', return_value=100) as clock:

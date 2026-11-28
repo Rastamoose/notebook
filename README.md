@@ -8,7 +8,8 @@ Teacher opens the original notebook.
 Pan the page with the Hand tool, a finger, or a trackpad. Use a mouse wheel to
 move vertically and Shift+wheel to move horizontally. With the page focused,
 use the arrow keys to move in any direction.
-Use **H** for Hand, **P** for Pen, **Ctrl+Z** to undo ink and **Ctrl+Y** to redo it.
+Use **H** for Hand, **P** for Pen, **Ctrl+Z** to undo and **Ctrl+Y** to redo ink
+and snippet edits.
 
 As Teacher, open the round **Class** button at the top right, choose **Create
 class**, and select **Copy code**. Switch to a student and choose
@@ -16,10 +17,12 @@ class**, and select **Copy code**. Switch to a student and choose
 classroom views, open a separate tab for each demo profile.
 Joining shares a preview of the student's visible page. The teacher opens
 **Class → Students** to see the live count and previews. The student sees
-the **From your teacher** tray at the lower left.
-Hover over **Lasso** or focus it to choose **Freehand** or **Rounded rectangle**.
+the **From your teacher** tray at the lower left. The teacher can review sent
+snippets in the **Sent to class** tray.
+Hover over **Lasso** or focus it to choose **Freehand** or **Rectangle**.
 Select ink and choose **Send to class**. Students can browse delivered snippets
-and drag them onto the page. Use **Hand** to select or move a placed snippet.
+side by side and drag any one onto the page. Undo returns it to the tray.
+Use **Hand** to select or move a placed snippet.
 Drag its round corner handle to resize. The selection menu offers Copy, Paste
 and Delete. You can also use **Ctrl+C**, **Ctrl+V** and **Delete**.
 Switching profiles in the same tab resumes their class while the server stays

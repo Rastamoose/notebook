@@ -16,7 +16,8 @@ let copiedImage;
 let imageResize;
 let lastSaved;
 const strokes = loadPage();
-const redoStrokes = [];
+const undoEdits = strokes.map(strokeEdit);
+const redoEdits = [];
 let activeStroke = null;
 let pointerId;
 let pan = null;
@@ -147,7 +148,12 @@ function paintNotebook(context, left, top, regionWidth, regionHeight) {
   context.lineCap = 'round';
   for (const item of placedImages) {
     if (item.image.complete && item.image.naturalWidth) {
-      context.drawImage(item.image, item.x - left, item.y - top, item.width, item.height);
+      const x = item.x - left;
+      const y = item.y - top;
+      context.drawImage(item.image, x, y, item.width, item.height);
+      context.lineWidth = 1;
+      context.strokeStyle = '#c9d6e3';
+      context.strokeRect(x + 0.5, y + 0.5, item.width - 1, item.height - 1);
     }
   }
   for (const stroke of strokes) {
@@ -196,7 +202,7 @@ function notebookHasSnippet(key) {
   return deletedSnippetKeys.has(key) || placedImages.some(item => item.key === key);
 }
 
-async function placeNotebookSnippet(source, key, clientX, clientY, originalWidth, originalHeight) {
+async function placeNotebookSnippet(source, key, clientX, clientY, originalWidth, originalHeight, onPlacement) {
   const bounds = page.getBoundingClientRect();
   const x = clientX - bounds.left + viewLeft;
   const y = clientY - bounds.top + viewTop;
@@ -206,14 +212,25 @@ async function placeNotebookSnippet(source, key, clientX, clientY, originalWidth
   insertNotebookImage({
     source, key, image, x, y,
     width: originalWidth ?? image.naturalWidth, height: originalHeight ?? image.naturalHeight,
-  });
+  }, onPlacement);
 }
 
-function insertNotebookImage(item) {
-  selectedImage = item;
-  placedImages.push(item);
+function insertNotebookImage(item, onPlacement) {
+  const edit = {
+    undo() {
+      placedImages.splice(placedImages.indexOf(item), 1);
+      if (selectedImage === item) selectedImage = undefined;
+      onPlacement?.(false);
+    },
+    redo() {
+      placedImages.push(item);
+      selectedImage = item;
+      onPlacement?.(true);
+    },
+  };
+  edit.redo();
   redraw();
-  savePage();
+  recordEdit(edit);
   page.dispatchEvent(new Event('notebook-edit'));
 }
 
@@ -236,11 +253,23 @@ function pasteSelectedImage() {
 
 function deleteSelectedImage() {
   if (!selectedImage || activeStroke || pan || imageResize) return false;
-  if (selectedImage.key) deletedSnippetKeys.add(selectedImage.key);
-  placedImages.splice(placedImages.indexOf(selectedImage), 1);
-  selectedImage = undefined;
+  const item = selectedImage;
+  const index = placedImages.indexOf(item);
+  const edit = {
+    undo() {
+      if (item.key) deletedSnippetKeys.delete(item.key);
+      placedImages.splice(index, 0, item);
+      selectedImage = item;
+    },
+    redo() {
+      if (item.key) deletedSnippetKeys.add(item.key);
+      placedImages.splice(index, 1);
+      if (selectedImage === item) selectedImage = undefined;
+    },
+  };
+  edit.redo();
   redraw();
-  savePage();
+  recordEdit(edit);
   return true;
 }
 
@@ -284,8 +313,10 @@ resizeHandle.addEventListener('keydown', event => {
   if (!ratio) return;
   event.preventDefault();
   event.stopPropagation();
-  resizeImage(selectedImage, selectedImage.width, selectedImage.height, ratio);
-  savePage();
+  const item = selectedImage;
+  const { width, height } = item;
+  resizeImage(item, width, height, ratio);
+  recordImageChange(item, { width, height }, { width: item.width, height: item.height });
 });
 
 resizeHandle.addEventListener('pointermove', event => {
@@ -293,9 +324,10 @@ resizeHandle.addEventListener('pointermove', event => {
 });
 resizeHandle.addEventListener('pointerup', event => {
   if (event.pointerId !== imageResize?.id) return;
+  const { item, width, height } = imageResize;
   resizeSnippet(event);
   imageResize = undefined;
-  savePage();
+  recordImageChange(item, { width, height }, { width: item.width, height: item.height });
 });
 for (const name of ['pointercancel', 'lostpointercapture']) {
   resizeHandle.addEventListener(name, event => {
@@ -415,7 +447,7 @@ function finishStroke(event) {
         pan.image.x += event.clientX - pan.x;
         pan.image.y += event.clientY - pan.y;
         redraw();
-        savePage();
+        recordImageChange(pan.image, { x: pan.originalX, y: pan.originalY }, { x: pan.image.x, y: pan.image.y });
       } else {
         pan.image.x = pan.originalX;
         pan.image.y = pan.originalY;
@@ -426,10 +458,9 @@ function finishStroke(event) {
   }
   if (!activeStroke || pointerId !== event.pointerId) return;
   if (event.type === 'pointerup') appendPoints([event]);
+  const stroke = activeStroke;
   activeStroke = null;
-  redoStrokes.length = 0;
-  undo.disabled = false;
-  savePage();
+  recordEdit(strokeEdit(stroke));
   page.dispatchEvent(new Event('notebook-change'));
   page.dispatchEvent(new Event('notebook-edit'));
 }
@@ -438,15 +469,42 @@ page.addEventListener('pointerup', finishStroke);
 page.addEventListener('pointercancel', finishStroke);
 page.addEventListener('lostpointercapture', finishStroke);
 
-function moveStroke(from, to) {
+function strokeEdit(stroke) {
+  return { undo: () => strokes.pop(), redo: () => strokes.push(stroke) };
+}
+
+function recordEdit(edit) {
+  undoEdits.push(edit);
+  redoEdits.length = 0;
+  undo.disabled = false;
+  savePage();
+}
+
+function recordImageChange(item, before, after) {
+  if (Object.keys(before).every(key => before[key] === after[key])) return;
+  recordEdit({
+    undo() {
+      Object.assign(item, before);
+      selectedImage = item;
+    },
+    redo() {
+      Object.assign(item, after);
+      selectedImage = item;
+    },
+  });
+}
+
+function replayEdit(from, to, direction) {
   if (activeStroke || imageResize || pan?.image || !from.length) return;
-  to.push(from.pop());
-  undo.disabled = strokes.length === 0;
+  const edit = from.pop();
+  edit[direction]();
+  to.push(edit);
+  undo.disabled = undoEdits.length === 0;
   redraw();
   savePage();
 }
 
-undo.addEventListener('click', () => moveStroke(strokes, redoStrokes));
+undo.addEventListener('click', () => replayEdit(undoEdits, redoEdits, 'undo'));
 
 document.addEventListener('keydown', event => {
   if (event.defaultPrevented || event.isComposing || event.altKey || event.metaKey ||
@@ -467,8 +525,8 @@ document.addEventListener('keydown', event => {
   }
   if (event.ctrlKey && !event.shiftKey && (key === 'z' || key === 'y')) {
     event.preventDefault();
-    if (key === 'z') moveStroke(strokes, redoStrokes);
-    else moveStroke(redoStrokes, strokes);
+    if (key === 'z') replayEdit(undoEdits, redoEdits, 'undo');
+    else replayEdit(redoEdits, undoEdits, 'redo');
   } else if (!event.ctrlKey && (key === 'h' || key === 'p')) {
     event.preventDefault();
     if (!activeStroke && !pan && !imageResize) {
@@ -480,7 +538,7 @@ document.addEventListener('keydown', event => {
   }
 });
 
-undo.disabled = strokes.length === 0;
+undo.disabled = undoEdits.length === 0;
 resize();
 new ResizeObserver(resize).observe(workspace);
 workspace.addEventListener('wheel', event => {

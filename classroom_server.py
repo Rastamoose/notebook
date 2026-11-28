@@ -157,8 +157,9 @@ class ClassroomHandler(BaseHTTPRequestHandler):
                     students = [entry for entry in room['members'].values()
                                 if entry['role'] == 'student' and now - entry['seen'] <= PRESENCE_SECONDS]
                     view, version = data.get('view'), data.get('viewVersion', 0)
+                    after = data.get('after', 0)
                     if (view is not None and view != 'overview' and (type(view) is not int or view < 1)
-                            or type(version) is not int or version < 0):
+                            or type(version) is not int or version < 0 or type(after) is not int or after < 0):
                         status, result = 400, {'error': 'Invalid teacher view.'}
                     else:
                         if version >= room['viewVersion']:
@@ -169,7 +170,7 @@ class ClassroomHandler(BaseHTTPRequestHandler):
                             {'number': entry['number'], 'name': entry['name'], 'preview': entry['preview'],
                              'recentEdit': entry['lastEdit'] is not None and now - entry['lastEdit'] < RECENT_EDIT_SECONDS}
                             for entry in students
-                        ]}
+                        ], 'snippets': room['snippets'][after:after + 5]}
         self.send_json(status, **result)
 
 

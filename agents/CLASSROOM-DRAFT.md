@@ -24,7 +24,8 @@ The personal notebook comes first. These are proposed follow-on tasks.
 - [x] When a snippet arrives, show the teacher’s handwriting as a white thumbnail inside the tray. Keep the writing area and current stroke undisturbed. If several snippets arrive, keep each available until placed.
 - [x] Drag a thumbnail onto the page with the pen. At release, place the image at the drop point and show a corner resize handle. Remove the placed thumbnail from the tray. A cancelled drag leaves the thumbnail available.
 - [ ] End the class and hide the tray. Images already placed stay on the student’s page alongside their handwriting.
-- [x] Show one pending thumbnail at a time. When there are several, show pen-sized previous and next buttons and put the count, such as “2 of 3”, in a small rounded pill at the top right inside the lower-left tray. Keep snippets in arrival order. A new arrival updates the count and leaves the current preview selected. After placement, show the next pending snippet, or the previous one if the last was placed. Return to the empty tray when all have been placed.
+- [x] Show pending thumbnails side by side, in arrival order. Limit thumbnail heights and let the tray scroll horizontally at its width limit. Keep the previous and next controls and position count. Drag any thumbnail to place it and remove it from the student tray. Undo returns it in order and redo removes it again.
+- [x] Show the teacher a separate read-only “Sent to class” tray at the lower left with the sent snippets in order.
 
 ## Teacher sidebar
 

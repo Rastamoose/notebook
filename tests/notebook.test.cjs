@@ -50,6 +50,7 @@ function openNotebook(storage = new Map(), locks, profileId = 'teacher') {
       lineTo: (x, y) => ink.push(['line', x, y]),
       stroke() {},
       drawImage: (_, x, y, width, height) => ink.push(['image', x, y, width, height]),
+      strokeRect() {},
     }),
     getBoundingClientRect: () => ({ left: 10, top: 20, width: 400, height: 300 }),
     dataset: {}, style: {},
@@ -152,6 +153,41 @@ test('Hand selects a snippet and copy, paste and delete save independently', asy
   const reopened = openNotebook(storage);
   assert.deepEqual(reopened.ink, []);
   assert.equal(reopened.hasSnippet('CODE:1'), true);
+});
+
+test('ink, snippet placement, move, resize, paste and delete share undo and redo history', async () => {
+  const storage = new Map();
+  const notebook = openNotebook(storage);
+  const undo = () => notebook.key('z', { ctrlKey: true });
+  const redo = () => notebook.key('y', { ctrlKey: true });
+  await notebook.place('data:image/jpeg;base64,abc=', 'CODE:1', 30, 45, 100, 50);
+  notebook.choose('hand');
+  notebook.send('pointerdown', 60, 55);
+  notebook.send('pointerup', 80, 65);
+  const { resize } = notebook;
+  resize.pointerdown({ button: 0, pointerId: 1, clientX: 150, clientY: 105 });
+  resize.pointerup({ pointerId: 1, clientX: 250, clientY: 155 });
+  notebook.copy.click();
+  notebook.paste.click();
+  notebook.remove.click();
+  notebook.choose('pen');
+  notebook.send('pointerdown', 30, 40);
+  notebook.send('pointerup', 30, 40);
+  undo();
+  assert.deepEqual(notebook.ink, [['image', 40, 35, 200, 100]]);
+  undo();
+  assert.deepEqual(notebook.ink.at(-1), ['image', 64, 59, 200, 100]);
+  undo();
+  assert.equal(notebook.ink.length, 1);
+  undo();
+  assert.deepEqual(notebook.ink, [['image', 40, 35, 100, 50]]);
+  undo();
+  assert.deepEqual(notebook.ink, [['image', 20, 25, 100, 50]]);
+  notebook.undo.click();
+  assert.equal(notebook.ink.length, 0);
+  assert.equal(notebook.hasSnippet('CODE:1'), false);
+  for (let edit = 0; edit < 6; edit++) redo();
+  assert.deepEqual(openNotebook(storage).ink, [['image', 40, 35, 200, 100], ['dot', 30, 40]]);
 });
 
 test('H and P switch tools and Ctrl+Z and Ctrl+Y undo and redo saved ink', () => {

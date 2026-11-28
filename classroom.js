@@ -23,6 +23,7 @@ const studentFocusImage = document.querySelector('#student-focus-image');
 const studentBack = document.querySelector('#student-back');
 const groupIcon = document.querySelector('#class-group-icon');
 const teacherTray = document.querySelector('#teacher-tray');
+const trayLabel = document.querySelector('#tray-label');
 const previewStatus = document.querySelector('#preview-status');
 const sharedCanvas = document.querySelector('canvas');
 const lassoTool = document.querySelector('#class-lasso');
@@ -34,7 +35,7 @@ const lassoRectangle = document.querySelector('#lasso-rectangle');
 const snippetActions = document.querySelector('#snippet-actions');
 const snippetSend = document.querySelector('#snippet-send');
 const snippetStatus = document.querySelector('#snippet-status');
-const trayPreview = document.querySelector('#tray-preview');
+const trayPreviews = document.querySelector('#tray-previews');
 const trayEmpty = document.querySelector('#tray-empty');
 const trayCount = document.querySelector('#tray-count');
 const trayNavigation = document.querySelector('#tray-navigation');
@@ -56,6 +57,7 @@ let previewDirty = true;
 let lastSnippet = 0;
 const pendingSnippets = [];
 let trayIndex = 0;
+let renderedSnippets = '';
 let lassoPointer;
 let lassoPoints = [];
 let lassoMode = 'freehand';
@@ -97,7 +99,13 @@ function activateClass(session) {
   classCopy.hidden = !teacher;
   classStudents.hidden = !teacher;
   studentOverview.hidden = !teacher;
-  teacherTray.hidden = teacher;
+  teacherTray.hidden = false;
+  if (teacher) {
+    trayLabel.textContent = 'Sent to class';
+    teacherTray.setAttribute('aria-label', 'Sent to class');
+    teacherTray.dataset.readonly = 'true';
+    trayEmpty.textContent = 'Sent snippets will appear here.';
+  }
   lassoTool.hidden = !teacher;
   classButton.dataset.role = session.role;
   const label = teacher ? 'Class · teaching' : 'Class · joined';
@@ -176,11 +184,7 @@ async function publishPreview() {
     const { snippets, viewing } = await classRequest('/api/classes/preview', data);
     showStudentViewing(viewing ?? 'joined');
     lastPreview = image;
-    if (snippets?.length) {
-      lastSnippet = snippets.at(-1).number;
-      pendingSnippets.push(...snippets.filter(snippet => !notebookHasSnippet(snippetKey(snippet))));
-      showSnippetTray();
-    }
+    receiveSnippets(snippets);
     previewStatus.textContent = '';
   } catch {
     previewDirty = true;
@@ -204,13 +208,39 @@ function capturePreview() {
   return preview.toDataURL('image/jpeg', 0.65);
 }
 
-function showSnippetTray() {
+function showSnippetTray(revealSelection = false) {
+  if (snippetDrag) return;
   const count = pendingSnippets.length;
   trayEmpty.hidden = count > 0;
-  trayPreview.hidden = count === 0;
+  trayPreviews.hidden = count === 0;
   trayNavigation.hidden = trayCount.hidden = count < 2;
+  const numbers = pendingSnippets.map(snippet => snippet.number).join(',');
+  if (numbers !== renderedSnippets) {
+    const focusedSnippet = document.activeElement?.dataset.snippet;
+    renderedSnippets = numbers;
+    trayPreviews.replaceChildren(...pendingSnippets.map(snippet => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'tray-preview';
+      button.dataset.snippet = String(snippet.number);
+      button.setAttribute('aria-label', 'Snippet ' + snippet.number);
+      const image = document.createElement('img');
+      image.src = snippet.image;
+      image.alt = '';
+      image.draggable = false;
+      button.append(image);
+      return button;
+    }));
+    if (focusedSnippet) {
+      const focusTarget = Array.from(trayPreviews.children).find(button => button.dataset.snippet === focusedSnippet)
+        ?? trayPreviews.children[trayIndex] ?? lassoWorkspace;
+      focusTarget.focus({ preventScroll: true });
+    }
+  }
   if (!count) return;
-  trayPreview.src = pendingSnippets[trayIndex].image;
+  Array.from(trayPreviews.children).forEach((button, index) =>
+    button.setAttribute('aria-pressed', String(index === trayIndex)));
+  if (revealSelection) trayPreviews.children[trayIndex]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   trayCount.textContent = `${trayIndex + 1} of ${count}`;
   trayPrevious.disabled = trayIndex === 0;
   trayNext.disabled = trayIndex === count - 1;
@@ -220,26 +250,44 @@ function snippetKey(snippet) {
   return `${classSession.code}:${snippet.number}`;
 }
 
+function receiveSnippets(snippets) {
+  if (!snippets?.length) return;
+  lastSnippet = snippets.at(-1).number;
+  pendingSnippets.push(...snippets.filter(snippet =>
+    classSession.role === 'teacher' || !notebookHasSnippet(snippetKey(snippet))));
+  showSnippetTray();
+}
+
 trayPrevious.addEventListener('click', () => {
   if (snippetDrag || placingSnippet) return;
   trayIndex--;
-  showSnippetTray();
+  showSnippetTray(true);
 });
 trayNext.addEventListener('click', () => {
   if (snippetDrag || placingSnippet) return;
   trayIndex++;
-  showSnippetTray();
+  showSnippetTray(true);
 });
 
-trayPreview.addEventListener('pointerdown', event => {
-  if (event.button !== 0 || snippetDrag || placingSnippet || !pendingSnippets[trayIndex]) return;
-  trayPreview.setPointerCapture(event.pointerId);
-  snippetDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+function trayIndexAt(target) {
+  const thumbnail = target.closest('[data-snippet]');
+  return thumbnail ? pendingSnippets.findIndex(snippet => String(snippet.number) === thumbnail.dataset.snippet) : -1;
+}
+
+trayPreviews.addEventListener('pointerdown', event => {
+  if (classSession?.role !== 'student' || event.button !== 0 || snippetDrag || placingSnippet) return;
+  const index = trayIndexAt(event.target);
+  if (index === -1) return;
+  trayIndex = index;
+  showSnippetTray();
+  trayPreviews.children[index].setPointerCapture(event.pointerId);
+  snippetDrag = { id: event.pointerId, x: event.clientX, y: event.clientY,
+    snippet: pendingSnippets[index], moved: false };
 });
-trayPreview.addEventListener('pointermove', event => {
+trayPreviews.addEventListener('pointermove', event => {
   if (event.pointerId !== snippetDrag?.id) return;
   if (!snippetDrag.moved && Math.hypot(event.clientX - snippetDrag.x, event.clientY - snippetDrag.y) < 6) return;
-  if (!snippetDrag.moved) snippetGhost.src = trayPreview.src;
+  if (!snippetDrag.moved) snippetGhost.src = snippetDrag.snippet.image;
   snippetDrag.moved = true;
   snippetGhost.hidden = false;
   snippetGhost.style.left = event.clientX + 'px';
@@ -248,45 +296,61 @@ trayPreview.addEventListener('pointermove', event => {
 
 async function finishSnippetDrag(event) {
   if (event.pointerId !== snippetDrag?.id) return;
-  const moved = snippetDrag.moved;
+  const { moved, snippet } = snippetDrag;
   snippetDrag = undefined;
   snippetGhost.hidden = true;
   if (event.type !== 'pointerup' || !moved ||
-      document.elementFromPoint(event.clientX, event.clientY) !== sharedCanvas) return;
-  await placeTraySnippet(event.clientX, event.clientY);
+      document.elementFromPoint(event.clientX, event.clientY) !== sharedCanvas) {
+    showSnippetTray();
+    return;
+  }
+  await placeTraySnippet(event.clientX, event.clientY, snippet);
 }
 
-async function placeTraySnippet(x, y) {
-  const snippet = pendingSnippets[trayIndex];
-  if (!snippet || placingSnippet || snippetDrag) return;
+async function placeTraySnippet(x, y, snippet = pendingSnippets[trayIndex]) {
+  if (classSession?.role !== 'student' || placingSnippet || snippetDrag) return;
+  if (!pendingSnippets.includes(snippet)) {
+    showSnippetTray();
+    return;
+  }
   const status = document.querySelector('#tray-status');
   status.textContent = '';
   placingSnippet = true;
   try {
-    await placeNotebookSnippet(snippet.image, snippetKey(snippet), x, y, snippet.width, snippet.height);
-    pendingSnippets.splice(trayIndex, 1);
-    trayIndex = Math.max(0, Math.min(trayIndex, pendingSnippets.length - 1));
-    showSnippetTray();
+    const session = classSession;
+    await placeNotebookSnippet(snippet.image, snippetKey(snippet), x, y, snippet.width, snippet.height, placed => {
+      if (session !== classSession) return;
+      if (placed) {
+        const index = pendingSnippets.indexOf(snippet);
+        if (index !== -1) pendingSnippets.splice(index, 1);
+        trayIndex = Math.max(0, Math.min(index, pendingSnippets.length - 1));
+      } else {
+        const next = pendingSnippets.findIndex(item => item.number > snippet.number);
+        trayIndex = next === -1 ? pendingSnippets.length : next;
+        pendingSnippets.splice(trayIndex, 0, snippet);
+      }
+      showSnippetTray();
+    });
   } catch {
     status.textContent = 'Could not place snippet. Try again.';
+    showSnippetTray();
   } finally {
     placingSnippet = false;
   }
 }
-function placeTrayFromKeyboard() {
-  const bounds = sharedCanvas.getBoundingClientRect();
-  return placeTraySnippet(bounds.left + bounds.width / 3, bounds.top + bounds.height / 3);
-}
-trayPreview.addEventListener('keydown', event => {
-  if (event.key !== 'Enter' && event.key !== ' ') return;
-  event.preventDefault();
-  return placeTrayFromKeyboard();
-});
-trayPreview.addEventListener('click', event => {
-  if (event.detail === 0) return placeTrayFromKeyboard();
+trayPreviews.addEventListener('click', event => {
+  if (snippetDrag || placingSnippet) return;
+  const index = trayIndexAt(event.target);
+  if (index === -1) return;
+  trayIndex = index;
+  showSnippetTray();
+  if (event.detail === 0) {
+    const bounds = sharedCanvas.getBoundingClientRect();
+    return placeTraySnippet(bounds.left + bounds.width / 3, bounds.top + bounds.height / 3);
+  }
 });
 for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-  trayPreview.addEventListener(name, finishSnippetDrag);
+  trayPreviews.addEventListener(name, finishSnippetDrag);
 }
 
 function clearLasso() {
@@ -524,10 +588,11 @@ function renderStudents() {
 
 async function refreshStudents() {
   try {
-    const { students } = await classRequest('/api/classes/students', {
-      ...classSession, view: teacherView, viewVersion,
+    const { students, snippets } = await classRequest('/api/classes/students', {
+      ...classSession, view: teacherView, viewVersion, after: lastSnippet,
     });
     showStudents(students);
+    receiveSnippets(snippets);
   } catch {
     studentStatus.textContent = 'Could not refresh students.';
   } finally {

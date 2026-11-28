@@ -15,6 +15,7 @@ function openClassPanel(role, clipboard, sessions = new Map()) {
   let snippets = [];
   let viewing = 'joined';
   const placements = [];
+  let changePlacement;
   const crops = [];
   const rounded = [];
   const element = () => ({
@@ -27,8 +28,11 @@ function openClassPanel(role, clipboard, sessions = new Map()) {
     matches() { return true; },
     hidePopover() {},
     setPointerCapture() {},
+    closest() { return this.dataset.snippet ? this : null; },
+    scrollIntoView() {},
     cloneNode() { return element(); },
     append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; },
   });
   const document = {
     querySelector(selector) {
@@ -78,13 +82,17 @@ function openClassPanel(role, clipboard, sessions = new Map()) {
     viewLeft: 0, viewTop: 0,
     paintNotebook(_, ...bounds) { crops.push(bounds); },
     notebookHasSnippet: () => false,
-    async placeNotebookSnippet(...placement) { placements.push(placement); },
+    async placeNotebookSnippet(image, key, x, y, width, height, onPlacement) {
+      placements.push([image, key, x, y, width, height]);
+      changePlacement = onPlacement;
+      onPlacement(true);
+    },
     setTimeout(callback) { finishFeedback = callback; },
     clearTimeout() {},
     fetch: async (path, request) => {
       requests.push([path, JSON.parse(request.body)]);
       const result = path === '/api/classes/students'
-        ? { students: [{ number: 1, preview: image }] }
+        ? { students: [{ number: 1, preview: image }], snippets }
         : path === '/api/classes/preview' ? { snippets, viewing } : { role, code: 'A1B2C3', member: 'member-token' };
       return { ok: true, json: async () => result };
     },
@@ -96,9 +104,15 @@ function openClassPanel(role, clipboard, sessions = new Map()) {
     receive(value) { snippets = value; },
     setViewing(value) { viewing = value; },
     placements,
+    changePlacement: placed => changePlacement(placed),
     crops,
     rounded,
   };
+}
+
+function selectedSnippet(panel) {
+  return panel.element('#tray-previews').children
+    .find(button => button.getAttribute('aria-pressed') === 'true')?.children[0].src;
 }
 
 test('switching a profile resumes its existing membership instead of joining again', async () => {
@@ -178,21 +192,27 @@ test('placing the middle snippet leaves its neighbours in order; cancel keeps it
   await panel.element('#class-form').submit({ preventDefault() {} });
   panel.receive([{ number: 1, image: 'first' }, { number: 2, image: 'second' }, { number: 3, image: 'third' }]);
   await panel.finishFeedback();
-  panel.element('#tray-next').click();
-  const thumbnail = panel.element('#tray-preview');
-  const drag = { button: 0, pointerId: 1, clientX: 10, clientY: 20 };
-  thumbnail.pointerdown(drag);
-  thumbnail.pointermove({ ...drag, clientX: 150 });
-  await thumbnail.pointercancel({ ...drag, type: 'pointercancel' });
-  assert.equal(thumbnail.src, 'second');
-  thumbnail.pointerdown(drag);
-  thumbnail.pointermove({ ...drag, clientX: 150 });
-  await thumbnail.pointerup({ ...drag, type: 'pointerup', clientX: 150, clientY: 90 });
+  const strip = panel.element('#tray-previews');
+  assert.deepEqual(strip.children.map(button => button.children[0].src), ['first', 'second', 'third']);
+  const drag = { button: 0, pointerId: 1, clientX: 10, clientY: 20, target: strip.children[1] };
+  strip.pointerdown(drag);
+  strip.pointermove({ ...drag, clientX: 150 });
+  await strip.pointercancel({ ...drag, type: 'pointercancel' });
+  assert.equal(selectedSnippet(panel), 'second');
+  strip.pointerdown(drag);
+  strip.pointermove({ ...drag, clientX: 150 });
+  await strip.pointerup({ ...drag, type: 'pointerup', clientX: 150, clientY: 90 });
   assert.deepEqual(panel.placements, [['second', 'A1B2C3:2', 150, 90, undefined, undefined]]);
-  assert.equal(thumbnail.src, 'third');
+  assert.equal(selectedSnippet(panel), 'third');
+  assert.deepEqual(strip.children.map(button => button.children[0].src), ['first', 'third']);
   assert.equal(panel.element('#tray-count').textContent, '2 of 2');
   panel.element('#tray-previous').click();
-  assert.equal(thumbnail.src, 'first');
+  assert.equal(selectedSnippet(panel), 'first');
+  panel.changePlacement(false);
+  assert.equal(selectedSnippet(panel), 'second');
+  assert.equal(panel.element('#tray-count').textContent, '2 of 3');
+  panel.changePlacement(true);
+  assert.equal(selectedSnippet(panel), 'third');
 });
 
 test('joining gives a student status and keeps the teacher copy control hidden', async () => {
@@ -235,16 +255,16 @@ test('new snippets arrive in order and keep the selected thumbnail', async () =>
   await panel.element('#class-form').submit({ preventDefault() {} });
   panel.receive([{ number: 1, image: 'first' }, { number: 2, image: 'second' }]);
   await panel.finishFeedback();
-  assert.equal(panel.element('#tray-preview').src, 'first');
+  assert.equal(selectedSnippet(panel), 'first');
   panel.element('#tray-next').click();
   assert.equal(panel.element('#tray-count').textContent, '2 of 2');
   panel.receive([{ number: 3, image: 'third' }]);
   await panel.finishFeedback();
   assert.equal(panel.requests.at(-1)[1].after, 2);
-  assert.equal(panel.element('#tray-preview').src, 'second');
+  assert.equal(selectedSnippet(panel), 'second');
   assert.equal(panel.element('#tray-count').textContent, '2 of 3');
   panel.element('#tray-next').click();
-  assert.equal(panel.element('#tray-preview').src, 'third');
+  assert.equal(selectedSnippet(panel), 'third');
 });
 
 test('the teacher receives the live count and sees the student preview', async () => {
@@ -260,6 +280,21 @@ test('the teacher receives the live count and sees the student preview', async (
   await panel.finishFeedback();
   assert.equal(panel.requests.at(-1)[1].view, 1);
   assert.equal(panel.element('#student-focus-name').textContent, 'Student 1');
+});
+
+test('the teacher tray shows sent snippets in order without placing them', async () => {
+  const panel = openClassPanel('teacher');
+  await panel.element('#class-start').click();
+  panel.receive([{ number: 1, image: 'first' }, { number: 2, image: 'second' }]);
+  await panel.finishFeedback();
+  assert.equal(panel.element('#tray-label').textContent, 'Sent to class');
+  assert.equal(panel.element('#teacher-tray').hidden, false);
+  assert.equal(selectedSnippet(panel), 'first');
+  panel.element('#tray-next').click();
+  assert.equal(selectedSnippet(panel), 'second');
+  const strip = panel.element('#tray-previews');
+  await strip.click({ detail: 0, target: strip.children[1] });
+  assert.deepEqual(panel.placements, []);
 });
 
 test('the student indicator follows the teacher and only notebook edits mark activity', async () => {

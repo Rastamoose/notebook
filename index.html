@@ -88,7 +88,7 @@
       background: var(--selected);
       color: #214570;
     }
-    button:focus-visible, input:focus-visible, #workspace:focus-visible, #tray-preview:focus-visible {
+    button:focus-visible, input:focus-visible, #workspace:focus-visible {
       outline: 2px solid #285f9d;
       outline-offset: -2px;
     }
@@ -367,8 +367,13 @@
     }
     #snippet-status:empty { display: none; }
     #snippet-status { margin: 4px; max-width: 15rem; }
-    .tools button[hidden], #tray-preview[hidden], #tray-navigation[hidden] { display: none; }
-    #teacher-tray { width: min(13rem, calc(100% - 42px)); }
+    .tools button[hidden], #tray-previews[hidden], #tray-navigation[hidden] { display: none; }
+    #teacher-tray {
+      box-sizing: border-box;
+      width: max-content;
+      min-width: min(13rem, 80vw);
+      max-width: min(34rem, 76vw, calc(100% - var(--outer) * 2));
+    }
     #tray-count {
       float: right;
       border-radius: 20px;
@@ -378,17 +383,27 @@
       font-size: 13px;
       font-weight: 500;
     }
-    #tray-preview {
-      display: block;
-      width: 100%;
-      max-height: 112px;
+    #tray-previews {
+      display: flex;
+      gap: 8px;
       margin-top: 8px;
-      border-radius: 9px;
-      background: #fff;
-      object-fit: contain;
-      cursor: grab;
-      touch-action: none;
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scrollbar-width: thin;
+      touch-action: pan-x;
     }
+    .tray-preview {
+      box-sizing: border-box;
+      flex: 0 0 120px;
+      height: clamp(44px, 12dvh, 84px);
+      padding: 4px;
+      border: 1px solid #c9d6e3;
+      background: #fff;
+      cursor: grab;
+      touch-action: pan-x;
+    }
+    .tray-preview img { width: 100%; height: 100%; min-height: 0; object-fit: contain; pointer-events: none; }
+    #teacher-tray[data-readonly] .tray-preview { cursor: pointer; }
     #tray-navigation { display: flex; justify-content: space-between; }
     #snippet-ghost {
       position: absolute;
@@ -418,8 +433,10 @@
     #image-frame {
       box-sizing: border-box;
       position: absolute;
-      border: 1px dashed #255c9b;
-      border-radius: 4px;
+      border-radius: 8px;
+      outline: 4px solid var(--hover);
+      background: #dceaf966;
+      mix-blend-mode: multiply;
       pointer-events: none;
     }
     #image-actions {
@@ -471,7 +488,7 @@
           </button>
           <div id="lasso-settings" role="group" aria-label="Lasso shape">
             <button id="lasso-freehand" type="button" aria-pressed="true">Freehand</button>
-            <button id="lasso-rectangle" type="button" aria-pressed="false">Rounded rectangle</button>
+            <button id="lasso-rectangle" type="button" aria-pressed="false">Rectangle</button>
           </div>
           </div>
           <button class="writing-tool" type="button" data-tool="hand" aria-pressed="false" aria-label="Hand" title="Hand">
@@ -574,10 +591,9 @@
     </div>
     <aside id="teacher-tray" aria-label="From your teacher" hidden>
       <span id="tray-count" hidden></span>
-      <strong>From your teacher</strong>
+      <strong id="tray-label">From your teacher</strong>
       <p id="tray-empty">Snippets will appear here.</p>
-      <img id="tray-preview" alt="Handwritten snippet from your teacher" role="button" tabindex="0"
-           aria-label="Place teacher snippet" draggable="false" hidden>
+      <div id="tray-previews" role="group" aria-label="Snippet previews" hidden></div>
       <div id="tray-navigation" hidden>
         <button id="tray-previous" type="button" aria-label="Previous snippet">‹</button>
         <button id="tray-next" type="button" aria-label="Next snippet">›</button>
