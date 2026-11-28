@@ -9,6 +9,7 @@ const source = readFileSync(join(__dirname, '../classroom.js'), 'utf8');
 function openClassPanel(role, clipboard, sessions = new Map()) {
   const elements = new Map();
   const requests = [];
+  let rosterError;
   let selected;
   let finishFeedback;
   let image = 'data:image/jpeg;base64,page';
@@ -93,6 +94,10 @@ function openClassPanel(role, clipboard, sessions = new Map()) {
     clearTimeout() {},
     fetch: async (path, request) => {
       requests.push([path, JSON.parse(request.body)]);
+      if (path === '/api/classes/students' && rosterError) {
+        if (rosterError === 'offline') throw new TypeError('Network offline');
+        return { ok: false, status: rosterError, json: async () => ({ error: 'Class unavailable' }) };
+      }
       const result = path === '/api/classes/students'
         ? { students: [{ number: 1, preview: image }], snippets }
         : path === '/api/classes/preview' ? { snippets, viewing } : { role, code: 'A1B2C3', member: 'member-token' };
@@ -101,7 +106,8 @@ function openClassPanel(role, clipboard, sessions = new Map()) {
   });
   return {
     element: document.querySelector, requests, get selected() { return selected; },
-    finishFeedback() { return finishFeedback(); },
+    finishFeedback() { const callback = finishFeedback; finishFeedback = undefined; return callback?.(); },
+    setRosterError(value) { rosterError = value; },
     setImage(value) { image = value; },
     receive(value) { snippets = value; },
     setViewing(value) { viewing = value; },
@@ -111,6 +117,23 @@ function openClassPanel(role, clipboard, sessions = new Map()) {
     rounded,
   };
 }
+
+test('student refresh retries a disconnect and stops polling an expired class', async () => {
+  const panel = openClassPanel('teacher');
+  await panel.element('#class-start').click();
+  panel.setRosterError('offline');
+  await panel.finishFeedback();
+  assert.match(panel.element('#student-status').textContent, /Retrying/);
+  panel.setRosterError(undefined);
+  await panel.finishFeedback();
+  assert.equal(panel.element('#student-status').textContent, '');
+  panel.setRosterError(403);
+  await panel.finishFeedback();
+  assert.match(panel.element('#student-status').textContent, /create a new class/);
+  const requests = panel.requests.length;
+  await panel.finishFeedback();
+  assert.equal(panel.requests.length, requests);
+});
 
 function selectedSnippet(panel) {
   return panel.element('#tray-previews').children

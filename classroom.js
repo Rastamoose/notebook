@@ -624,11 +624,14 @@ async function refreshStudents() {
     });
     showStudents(students);
     receiveSnippets(snippets);
-  } catch {
-    studentStatus.textContent = 'Could not refresh students.';
-  } finally {
-    setTimeout(refreshStudents, 1500);
+  } catch (error) {
+    if (error.status === 403) {
+      studentStatus.textContent = 'This class has ended. Refresh the notebook and create a new class.';
+      return;
+    }
+    studentStatus.textContent = 'Student updates interrupted. Retrying…';
   }
+  setTimeout(refreshStudents, 1500);
 }
 
 sharedCanvas.addEventListener('notebook-change', () => {
