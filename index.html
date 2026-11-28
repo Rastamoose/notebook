@@ -453,20 +453,153 @@
     }
     #image-actions[hidden], #image-paste[hidden], #image-send[hidden], #image-status:empty { display: none; }
     #image-status { padding: 4px 8px; align-self: center; }
+    #notebook-shelf { max-width: 65rem; margin-inline: auto; padding: clamp(20px, 5vw, 64px); }
+    #notebook-shelf h1 { margin: 0; font-size: clamp(1.75rem, 5vw, 2.75rem); }
+    .shelf-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 16px 24px; }
+    .shelf-controls button, .shelf-controls a {
+      box-sizing: border-box;
+      min-height: 44px;
+      padding: 0 14px;
+      display: inline-flex;
+      align-items: center;
+      border-radius: 12px;
+      color: inherit;
+    }
+    #new-book { background: var(--selected); }
+    .shelf-controls a { background: var(--mist); }
+    #book-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 156px), 1fr)); gap: 16px; }
+    .book-cover {
+      box-sizing: border-box;
+      display: grid;
+      align-content: space-between;
+      min-height: 195px;
+      padding: 16px;
+      border-inline-start: 8px solid rgb(0 0 0 / .22);
+      border-radius: 6px 14px 14px 6px;
+      color: white;
+    }
+    .book-cover input {
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 44px;
+      padding: 8px;
+      border: 1px solid rgb(255 255 255 / .44);
+      border-radius: 8px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+    }
+    .book-cover button { justify-self: end; padding-inline: 12px; background: #edf2f7; color: #22334a; }
+    #book-tools, #page-controls, #page-rail, #books-status:not(:empty) { position: fixed; z-index: 2; }
+    #book-tools {
+      top: calc(var(--outer) + env(safe-area-inset-top));
+      left: calc(var(--outer) + env(safe-area-inset-left));
+      display: grid;
+      justify-items: start;
+      gap: 4px;
+    }
+    #book-tools button, #page-controls, #page-rail, #books-status:not(:empty) { background: var(--floating-control); }
+    #book-tools #profile-button { position: static; }
+    #profile-menu { top: calc(var(--outer) + env(safe-area-inset-top) + 100px); }
+    #back-to-books { padding-inline: 10px; }
+    #page-controls {
+      bottom: calc(var(--outer) + env(safe-area-inset-bottom));
+      right: calc(var(--outer) + env(safe-area-inset-right));
+      display: flex;
+      padding: 4px;
+      border-radius: 14px;
+      font-variant-numeric: tabular-nums;
+    }
+    #page-rail {
+      top: calc(var(--outer) + env(safe-area-inset-top) + 148px);
+      bottom: calc(var(--outer) + env(safe-area-inset-bottom) + 52px);
+      left: calc(var(--outer) + env(safe-area-inset-left));
+      overflow: auto;
+      overscroll-behavior: contain;
+      scrollbar-color: #9eafc0 transparent;
+      scrollbar-width: thin;
+      box-sizing: border-box;
+      width: min(170px, 48vw);
+      padding: 8px;
+      border-radius: 14px;
+    }
+    #page-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+    #page-list button { display: grid; justify-items: center; width: 100%; gap: 4px; padding: 4px; }
+    #page-list canvas { display: block; width: 100%; aspect-ratio: 3 / 2; background: #faf9f6; border-radius: 6px; }
+    #page-list [aria-current="page"] canvas { outline: 2px solid #285f9d; outline-offset: -2px; }
+    .page-divider { margin: 8px 0 4px; padding: 6px 8px; border-bottom: 1px solid #9eafc0; overflow-wrap: anywhere; }
+    #divider-form { display: grid; margin-top: 8px; }
+    #divider-form input {
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 44px;
+      margin-top: 4px;
+      padding: 8px;
+      border: 1px solid #a9b9c8;
+      border-radius: 9px;
+      font: inherit;
+    }
+    #books-status:not(:empty) {
+      right: var(--outer);
+      bottom: calc(var(--outer) + 58px);
+      max-width: min(300px, 80vw);
+      padding: 8px 12px;
+      border-radius: 12px;
+    }
+    #teacher-tray { bottom: calc(var(--outer) + env(safe-area-inset-bottom) + 56px); }
+    #page-rail { z-index: 3; }
+    #book-tools:has(#profile-button[hidden]) ~ #page-rail { top: calc(var(--outer) + env(safe-area-inset-top) + 104px); }
+    #notebook-editor[hidden], #page-rail[hidden], #profile-button[hidden] { display: none; }
+    @media (max-width: 540px) {
+      #back-to-books { font-size: .75rem; padding-inline: 5px; }
+      #page-rail { top: calc(var(--outer) + env(safe-area-inset-top) + 160px); }
+    }
   </style>
   <script>
-    const profileId = new URLSearchParams(location.search).get('profile');
-    const studentNumber = /^student-([1-3])$/.exec(profileId ?? '')?.[1];
+    const requestedProfile = new URLSearchParams(location.search).get('profile');
+    const studentNumber = /^student-([1-3])$/.exec(requestedProfile ?? '')?.[1];
+    const profileId = studentNumber || requestedProfile === 'teacher' ? requestedProfile : null;
     const demoProfile = studentNumber
       ? { id: profileId, role: 'student', name: 'Student ' + studentNumber, badge: 'S' + studentNumber }
       : { id: 'teacher', role: 'teacher', name: 'Teacher', badge: 'T' };
   </script>
   <script src="notebook.js" defer></script>
+  <script src="books.js" defer></script>
   <script src="classroom.js" defer></script>
 </head>
 <body>
-  <main aria-label="Notebook">
-    <button id="profile-button" type="button" popovertarget="profile-menu" aria-label="Switch demo profile">T</button>
+  <section id="notebook-shelf" aria-labelledby="shelf-heading">
+    <h1 id="shelf-heading">Notebook</h1>
+    <div class="shelf-controls">
+      <button id="new-book" type="button">New notebook</button>
+      <a href="?profile=teacher">Try class demo</a>
+    </div>
+    <div id="book-list"></div>
+  </section>
+  <p id="books-status" role="status"></p>
+  <main id="notebook-editor" aria-label="Notebook editor" hidden>
+    <div id="book-tools">
+      <button id="pages-toggle" type="button" aria-label="Pages" title="Pages" aria-controls="page-rail" aria-expanded="false">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M5 9h2m-2 5h2"/>
+        </svg>
+      </button>
+      <button id="back-to-books" type="button">Notebooks</button>
+      <button id="profile-button" hidden type="button" popovertarget="profile-menu" aria-label="Switch demo profile">T</button>
+    </div>
+    <nav id="page-controls" aria-label="Page controls">
+      <button id="page-previous" type="button" aria-label="Previous page">‹</button>
+      <button id="page-count" type="button" title="Show pages" aria-controls="page-rail" aria-expanded="false">1 / 1</button>
+      <button id="page-next" type="button">+ Page</button>
+    </nav>
+    <aside id="page-rail" aria-label="Notebook pages" hidden>
+      <ol id="page-list"></ol>
+      <form id="divider-form">
+        <label for="divider-name">Divider before this page</label>
+        <input id="divider-name" name="divider" maxlength="60" required>
+        <button type="submit">Add divider</button>
+      </form>
+    </aside>
     <nav id="profile-menu" popover aria-label="Demo profiles">
       <a href="?profile=teacher" data-profile="teacher">Teacher</a>
       <a href="?profile=student-1" data-profile="student-1">Student 1</a>
@@ -599,7 +732,7 @@
             <input id="class-code" required minlength="6" maxlength="6" autocomplete="off" spellcheck="false">
             <button id="class-join" class="class-action" type="submit">Join class</button>
           </div>
-          <p class="class-sharing">Joining shares a preview of your visible page with your teacher.</p>
+          <p class="class-sharing">Joining shares this page with your teacher until you choose to share another.</p>
         </form>
         <button id="class-start" class="class-action" type="button"><span>Create class</span></button>
       </div>
@@ -609,6 +742,8 @@
           <strong id="class-room-code" tabindex="-1"></strong>
           <button id="class-copy" class="class-action" type="button" hidden>Copy code</button>
         </div>
+        <button id="class-end" class="class-action" type="button" hidden>End class</button>
+        <button id="class-share-page" class="class-action" type="button" hidden>Share this page</button>
         <button id="class-students" class="class-action" type="button" aria-controls="student-overview" hidden>Students (0)</button>
       </div>
       <p id="class-status" role="status"></p>
@@ -645,6 +780,7 @@
   </main>
   <script>
     const profileButton = document.querySelector('#profile-button');
+    profileButton.hidden = !profileId;
     profileButton.textContent = demoProfile.badge;
     profileButton.setAttribute('aria-label', 'Switch demo profile. Current: ' + demoProfile.name);
     profileButton.title = 'Demo profile: ' + demoProfile.name;

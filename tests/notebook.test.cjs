@@ -63,7 +63,7 @@ function openNotebook(storage = new Map(), locks, profileId = 'teacher') {
     dispatchEvent() {},
     addEventListener: (type, callback) => listeners.set(type, callback),
   };
-  const browser = runInNewContext(source() + '\n({ placeNotebookSnippet, notebookHasSnippet });', {
+  const browser = runInNewContext(source() + '\n({ placeNotebookSnippet, notebookHasSnippet, openSavedPage });', {
     demoProfile: { id: profileId },
     document: {
       querySelector: selector => ({
@@ -94,7 +94,7 @@ function openNotebook(storage = new Map(), locks, profileId = 'teacher') {
       getItem: key => storage.get(key) ?? null,
       setItem: (key, value) => storage.set(key, value),
     },
-    ResizeObserver: class { observe() {} },
+    ResizeObserver: class { constructor(callback) { scroll.observer = callback; } observe() {} },
     window: { devicePixelRatio: 1, innerWidth: 400, innerHeight: 390 },
   });
   return {
@@ -112,6 +112,7 @@ function openNotebook(storage = new Map(), locks, profileId = 'teacher') {
     imageFile,
     importStatus,
     place: browser.placeNotebookSnippet,
+    openPage(key) { browser.openSavedPage(key); scroll.observer(); },
     hasSnippet: browser.notebookHasSnippet,
     key(key, properties = {}) {
       let prevented = false;
@@ -333,8 +334,6 @@ test('a deep stroke keeps its position and pen settings through scroll and reope
   assert.deepEqual(ink, [['dot', 40, 60]]);
 
   const reopened = openNotebook(storage);
-  assert.deepEqual(reopened.ink, []);
-  reopened.wheel(-900, -700);
   assert.deepEqual(reopened.ink, ink);
   assert.deepEqual(reopened.pen, ['#a53442', 6]);
 });
@@ -409,4 +408,19 @@ test('placed snippets keep their edge tabs after deselection and reload', async 
   assert.deepEqual(notebook.tabs, [[55, 23, 30, 4, 2], [55, 73, 30, 4, 2],
     [18, 42.5, 4, 15, 2], [118, 42.5, 4, 15, 2]]);
   assert.deepEqual(openNotebook(storage).tabs, notebook.tabs);
+});
+
+test('turning a page restores its own ink, placed images and pan', async () => {
+  const notebook = openNotebook();
+  notebook.openPage('book-one.page-one');
+  notebook.wheel(-120, 50);
+  notebook.send('pointerdown', 50, 60);
+  notebook.send('pointerup', 50, 60);
+  notebook.openPage('book-one.page-two');
+  assert.deepEqual(notebook.ink, []);
+  await notebook.place('data:image/jpeg;base64,abc=', 'ROOM:1', 80, 100, 100, 50);
+  notebook.openPage('book-one.page-one');
+  assert.deepEqual(notebook.ink, [['dot', 50, 60]]);
+  notebook.openPage('book-one.page-two');
+  assert.deepEqual(notebook.ink, [['image', 70, 80, 100, 50]]);
 });

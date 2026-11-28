@@ -5,10 +5,11 @@ import json
 import math
 import re
 import secrets
+import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
-from time import monotonic
+from time import monotonic, time
 from urllib.parse import urlsplit
 
 
@@ -16,6 +17,7 @@ ROOT = Path(__file__).resolve().parent
 ASSETS = {
     '/': ('index.html', 'text/html; charset=utf-8'),
     '/index.html': ('index.html', 'text/html; charset=utf-8'),
+    '/books.js': ('books.js', 'text/javascript; charset=utf-8'),
     '/notebook.js': ('notebook.js', 'text/javascript; charset=utf-8'),
     '/classroom.js': ('classroom.js', 'text/javascript; charset=utf-8'),
 }
@@ -26,8 +28,10 @@ RECENT_EDIT_SECONDS = 7
 
 
 class ClassroomServer(ThreadingHTTPServer):
-    def __init__(self, address):
+    def __init__(self, address, records=None):
         self.rooms = {}
+        self.records = records or ROOT / '.class-records'
+        self.ended = {}
         self.room_lock = Lock()
         super().__init__(address, ClassroomHandler)
 
@@ -54,7 +58,7 @@ class ClassroomHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlsplit(self.path).path
-        page_paths = ('/api/classes/preview', '/api/classes/students', '/api/classes/snippets')
+        page_paths = ('/api/classes/preview', '/api/classes/students', '/api/classes/snippets', '/api/classes/end')
         if path not in ('/api/classes', '/api/classes/join', *page_paths):
             self.send_json(404, error='Unknown classroom action.')
             return
@@ -63,14 +67,18 @@ class ClassroomHandler(BaseHTTPRequestHandler):
             return
         try:
             length = int(self.headers.get('Content-Length', '0'))
-            limit = 1_000_000 if path == '/api/classes/snippets' else 120_000 if path == '/api/classes/preview' else 256
+            limit = {'/api/classes/end': 12_000_000, '/api/classes/snippets': 1_000_000,
+                     '/api/classes/preview': 120_000}.get(path, 256)
             if not 0 < length <= limit:
                 raise ValueError
             data = json.loads(self.rfile.read(length))
             if not isinstance(data, dict):
                 raise ValueError
-        except (ValueError, UnicodeError):
+        except (ValueError, UnicodeError, RecursionError):
             self.send_json(400, error='Invalid classroom request.')
+            return
+        if path == '/api/classes/end':
+            self.end_class(data)
             return
         if path in page_paths:
             self.page_request(path, data)
@@ -94,7 +102,7 @@ class ClassroomHandler(BaseHTTPRequestHandler):
                 code = secrets.token_hex(3).upper()
                 while code in self.server.rooms:
                     code = secrets.token_hex(3).upper()
-                self.server.rooms[code] = {'members': {}, 'snippets': [], 'view': None,
+                self.server.rooms[code] = {'id': secrets.token_hex(16), 'started': time(), 'members': {}, 'snippets': [], 'view': None,
                                            'viewVersion': 0, 'teacherSeen': None}
             room = self.server.rooms.get(code)
             if room is not None:
@@ -109,6 +117,42 @@ class ClassroomHandler(BaseHTTPRequestHandler):
             self.send_json(404, error='Class not found. Check the code with your teacher.')
         else:
             self.send_json(201 if starting else 200, code=code, role=role, member=member)
+
+    def end_class(self, data):
+        code, token, page = data.get('code'), data.get('member'), data.get('page')
+        if not isinstance(code, str) or not isinstance(token, str):
+            self.send_json(400, error='Invalid classroom membership.')
+            return
+        if (not isinstance(page, dict) or page.get('version') != 2
+                or not isinstance(page.get('strokes'), list) or not isinstance(page.get('images'), list)):
+            self.send_json(400, error='Invalid notebook snapshot.')
+            return
+        status, result = 403, {'error': 'This classroom action is unavailable to you.'}
+        with self.server.room_lock:
+            room = self.server.rooms.get(code)
+            member = room and room['members'].get(token)
+            if (code, token) in self.server.ended:
+                status, result = 200, {'id': self.server.ended[code, token]}
+            elif member and member['role'] == 'teacher':
+                record = {'id': room['id'], 'code': code, 'started': room['started'], 'ended': time(),
+                          'page': page, 'snippets': room['snippets']}
+                try:
+                    self.server.records.mkdir(mode=0o700, parents=True, exist_ok=True)
+                    with tempfile.NamedTemporaryFile(mode='w', dir=self.server.records, delete=False) as stream:
+                        pending = Path(stream.name)
+                        try:
+                            json.dump(record, stream, allow_nan=False)
+                            stream.close()
+                            pending.replace(self.server.records / (room['id'] + '.json'))
+                        finally:
+                            pending.unlink(missing_ok=True)
+                except (OSError, ValueError, RecursionError):
+                    status, result = 500, {'error': 'Could not save the class record. Try again.'}
+                else:
+                    self.server.ended[code, token] = room['id']
+                    del self.server.rooms[code]
+                    status, result = 200, {'id': room['id']}
+        self.send_json(status, **result)
 
     def page_request(self, path, data):
         code, token = data.get('code'), data.get('member')
@@ -190,8 +234,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Run the notebook and classroom server.')
     parser.add_argument('--bind', default='127.0.0.1')
     parser.add_argument('--port', default=8000, type=int)
+    parser.add_argument('--records', type=Path, help='Directory for ended class records')
     args = parser.parse_args()
-    with ClassroomServer((args.bind, args.port)) as server:
+    with ClassroomServer((args.bind, args.port), args.records) as server:
         print(f'Notebook serving on http://{args.bind}:{server.server_port}', flush=True)
         try:
             server.serve_forever()

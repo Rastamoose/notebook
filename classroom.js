@@ -12,6 +12,8 @@ const classResult = document.querySelector('#class-result');
 const classRole = document.querySelector('#class-role');
 const classRoomCode = document.querySelector('#class-room-code');
 const classCopy = document.querySelector('#class-copy');
+const classSharePage = document.querySelector('#class-share-page');
+const classEnd = document.querySelector('#class-end');
 const classStudents = document.querySelector('#class-students');
 const studentOverview = document.querySelector('#student-overview');
 const studentList = document.querySelector('#student-list');
@@ -51,6 +53,8 @@ let classSession;
 let previewTimer;
 let publishing = false;
 let lastPreview;
+let joinPreview;
+let sharedPage;
 let lastRoster;
 let studentsNow = [];
 let teacherView = null;
@@ -90,14 +94,19 @@ async function classRequest(path, data, keepalive = false) {
 
 function rememberClass() {
   try {
-    sessionStorage.setItem(classSessionKey, JSON.stringify({ ...classSession, viewVersion, editVersion }));
+    sessionStorage.setItem(classSessionKey, JSON.stringify({ ...classSession, viewVersion, editVersion, sharedPage }));
   } catch {
     // The live classroom still works when browser session storage is unavailable.
   }
 }
 
 function activateClass(session) {
+  teacherTray.removeAttribute('data-readonly');
+  trayLabel.textContent = 'From your teacher';
+  teacherTray.setAttribute('aria-label', 'From your teacher');
+  trayEmpty.textContent = 'Snippets will appear here.';
   classSession = { code: session.code, member: session.member, role: session.role };
+  sharedPage = session.sharedPage;
   rememberClass();
   const teacher = session.role === 'teacher';
   classRole.textContent = teacher ? 'Share this code with your students.' : 'You joined the class.';
@@ -105,6 +114,8 @@ function activateClass(session) {
   classActions.hidden = true;
   classResult.hidden = false;
   classCopy.hidden = !teacher;
+  classSharePage.hidden = teacher;
+  classEnd.hidden = !teacher;
   classStudents.hidden = !teacher;
   studentOverview.hidden = !teacher;
   teacherTray.hidden = false;
@@ -134,7 +145,7 @@ async function resumeClass() {
   } catch {
     return;
   }
-  if (saved?.role !== demoProfile.role || typeof saved?.member !== 'string' ||
+  if (!['student', 'teacher'].includes(saved?.role) || typeof saved?.member !== 'string' ||
       typeof saved.code !== 'string' || !/^[A-F0-9]{6}$/.test(saved.code)) return;
 
   classStart.disabled = classJoin.disabled = true;
@@ -146,6 +157,9 @@ async function resumeClass() {
     const { code, member } = saved;
     const request = teacher ? { code, member, view: null, viewVersion } : { code, member, editVersion };
     await classRequest(teacher ? '/api/classes/students' : '/api/classes/preview', request);
+    if (!teacher && saved.sharedPage === undefined && typeof currentPageId === 'function') {
+      saved.sharedPage = starterId;
+    }
     activateClass(saved);
   } catch (error) {
     if (error.status === 403) {
@@ -164,13 +178,32 @@ async function enterClass(path, data) {
   classStart.disabled = classJoin.disabled = true;
   classStatus.textContent = 'Connecting…';
   try {
-    activateClass(await classRequest(path, data));
+    const isJoining = path === '/api/classes/join';
+    const joiningPage = isJoining && typeof currentPageId === 'function' ? currentPageId() : undefined;
+    const initialPreview = joiningPage ? capturePreview() : undefined;
+    const session = await classRequest(path, data);
+    joinPreview = initialPreview;
+    activateClass({ ...session, sharedPage: joiningPage });
   } catch (error) {
     classStatus.textContent = error instanceof TypeError ? 'Classroom server unavailable. Try again.' : error.message;
   } finally {
     classStart.disabled = classJoin.disabled = false;
   }
 }
+
+function isSharedPageVisible() {
+  return typeof currentPageId !== 'function' || Boolean(sharedPage && sharedPage === currentPageId());
+}
+
+classSharePage.addEventListener('click', () => {
+  if (classSession?.role !== 'student' || typeof currentPageId !== 'function' || !currentPageId()) return;
+  sharedPage = currentPageId();
+  joinPreview = undefined;
+  previewDirty = true;
+  rememberClass();
+  queuePreview(0);
+  classStatus.textContent = 'This page is now shared.';
+});
 
 function queuePreview(delay = 180) {
   if (classSession?.role !== 'student' || previewTimer) return;
@@ -179,14 +212,17 @@ function queuePreview(delay = 180) {
 
 async function publishPreview() {
   previewTimer = undefined;
-  if (publishing || !sharedCanvas.width || !sharedCanvas.height) {
+  if (classSession?.role !== 'student') return;
+  if (publishing) {
     queuePreview(500);
     return;
   }
   publishing = true;
   try {
-    const image = previewDirty ? capturePreview() : lastPreview;
-    previewDirty = false;
+    const visible = isSharedPageVisible() && sharedCanvas.width && sharedCanvas.height;
+    const queuedPreview = joinPreview;
+    const image = visible && previewDirty ? capturePreview() : queuedPreview ?? lastPreview;
+    if (visible) previewDirty = false;
     const data = { ...classSession, after: lastSnippet };
     if (image !== lastPreview) data.preview = image;
     if (editVersion) data.editVersion = editVersion;
@@ -194,6 +230,7 @@ async function publishPreview() {
     const { snippets, viewing } = await classRequest('/api/classes/preview', data);
     if (data.editVersion) rememberClass();
     showStudentViewing(viewing ?? 'joined');
+    if (queuedPreview === joinPreview) joinPreview = undefined;
     lastPreview = image;
     receiveSnippets(snippets);
     previewStatus.textContent = '';
@@ -204,7 +241,9 @@ async function publishPreview() {
       classButton.title = 'Class ended';
       classRole.textContent = 'This class has ended. Refresh the notebook to join another.';
       teacherTray.hidden = true;
+      classSharePage.hidden = true;
       classSession = undefined;
+      try { sessionStorage.removeItem(classSessionKey); } catch {}
       return;
     }
     previewDirty = true;
@@ -274,7 +313,8 @@ function receiveSnippets(snippets) {
   if (!snippets?.length) return;
   lastSnippet = snippets.at(-1).number;
   pendingSnippets.push(...snippets.filter(snippet =>
-    classSession.role === 'teacher' || !notebookHasSnippet(snippetKey(snippet))));
+    classSession.role === 'teacher' || (!notebookHasSnippet(snippetKey(snippet)) &&
+      !(typeof hasSavedSnippet === 'function' && hasSavedSnippet(snippetKey(snippet))))));
   showSnippetTray();
 }
 
@@ -653,7 +693,8 @@ function queueStudentRefresh(delay) {
 
 async function refreshStudents() {
   rosterTimer = undefined;
-  if (rosterInFlight) return;
+  if (rosterInFlight || classSession?.role !== 'teacher') return;
+  const session = classSession;
   rosterInFlight = true;
   const requestedVersion = viewVersion;
   let expired = false;
@@ -661,6 +702,7 @@ async function refreshStudents() {
     const { students, snippets } = await classRequest('/api/classes/students', {
       ...classSession, view: hoveredStudent ?? teacherView, viewVersion, after: lastSnippet,
     });
+    if (session !== classSession) return;
     showStudents(students);
     receiveSnippets(snippets);
   } catch (error) {
@@ -672,7 +714,7 @@ async function refreshStudents() {
     studentStatus.textContent = 'Student updates interrupted. Retrying…';
   } finally {
     rosterInFlight = false;
-    if (!expired && !rosterTimer) queueStudentRefresh(requestedVersion === viewVersion ? 1500 : 0);
+    if (session === classSession && !expired && !rosterTimer) queueStudentRefresh(requestedVersion === viewVersion ? 1500 : 0);
   }
 }
 
@@ -681,10 +723,16 @@ sharedCanvas.addEventListener('notebook-change', () => {
   previewDirty = true;
   queuePreview();
 });
+sharedCanvas.addEventListener('notebook-leaving', () => {
+  if (classSession?.role === 'student' && isSharedPageVisible()) {
+    joinPreview = capturePreview();
+    queuePreview();
+  }
+});
 sharedCanvas.addEventListener('notebook-tool', clearLasso);
 for (const eventName of ['pointerdown', 'pointermove']) {
   sharedCanvas.addEventListener(eventName, () => {
-    if (classSession?.role === 'student') {
+    if (classSession?.role === 'student' && isSharedPageVisible()) {
       editVersion++;
       lastCanvasInput = Date.now();
     }
@@ -728,6 +776,42 @@ window.addEventListener('pagehide', () => {
   classRequest('/api/classes/students', { ...classSession, view: null, viewVersion }, true).catch(() => {});
 });
 
+classEnd.addEventListener('click', async () => {
+  if (classSession?.role !== 'teacher' || classEnd.disabled) return;
+  if (activeStroke || pan || imageResize || pendingImages || addImageButton.disabled || snippetSend.disabled || imageSend.disabled) {
+    classStatus.textContent = 'Finish the current edit or send before ending class.';
+    return;
+  }
+  classEnd.disabled = true;
+  try {
+    await classRequest('/api/classes/end', { ...classSession, page: JSON.parse(serializePage()) });
+    clearTimeout(rosterTimer);
+    rosterTimer = undefined;
+    classSession = undefined;
+    try { sessionStorage.removeItem(classSessionKey); } catch {}
+    teacherView = hoveredStudent = null;
+    viewVersion = 0;
+    lastRoster = undefined;
+    studentTiles.clear();
+    studentFocusImage.removeAttribute('src');
+    showStudents([]);
+    lastSnippet = trayIndex = 0;
+    pendingSnippets.length = 0;
+    showSnippetTray();
+    teacherTray.hidden = studentOverview.hidden = classResult.hidden = lassoTool.hidden = imageSend.hidden = true;
+    document.querySelector('[data-tool="pen"]').click();
+    classActions.hidden = false;
+    delete classButton.dataset.role;
+    classButton.title = 'Class';
+    classButton.setAttribute('aria-label', 'Class');
+    classStatus.textContent = 'Class ended. The final page and sent snippets were saved.';
+  } catch (error) {
+    classStatus.textContent = error.message;
+  } finally {
+    classEnd.disabled = false;
+  }
+});
+
 classStart.addEventListener('click', () => enterClass('/api/classes', {}));
 classJoinOption.addEventListener('click', () => {
   classForm.hidden = !classForm.hidden;
@@ -758,7 +842,8 @@ classCopy.addEventListener('click', async () => {
   }
 });
 
-classStart.hidden = demoProfile.role !== 'teacher';
-classJoinOption.hidden = demoProfile.role !== 'student';
-if (demoProfile.role === 'student') className.value = demoProfile.name;
+const roleRestricted = typeof profileId === 'undefined' || Boolean(profileId);
+classStart.hidden = roleRestricted && demoProfile.role !== 'teacher';
+classJoinOption.hidden = roleRestricted && demoProfile.role !== 'student';
+if (roleRestricted && demoProfile.role === 'student') className.value = demoProfile.name;
 resumeClass();

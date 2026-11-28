@@ -6,7 +6,7 @@ const { runInNewContext } = require('node:vm');
 
 const source = readFileSync(join(__dirname, '../classroom.js'), 'utf8');
 
-function openClassPanel(role, clipboard, sessions = new Map()) {
+function openClassPanel(role, clipboard, sessions = new Map(), pageId) {
   const elements = new Map();
   const requests = [];
   let rosterError;
@@ -74,6 +74,7 @@ function openClassPanel(role, clipboard, sessions = new Map()) {
   runInNewContext(source, {
     document,
     demoProfile: profile,
+    ...(pageId && { currentPageId: () => pageId, profileId: null }),
     sessionStorage: {
       getItem: key => sessions.get(key) ?? null,
       setItem: (key, value) => sessions.set(key, value),
@@ -110,6 +111,7 @@ function openClassPanel(role, clipboard, sessions = new Map()) {
     finishFeedback() { const callback = finishFeedback; finishFeedback = undefined; return callback?.(); },
     setRosterError(value) { rosterError = value; },
     setImage(value) { image = value; },
+    turnTo(id) { pageId = id; canvas['notebook-change'](); },
     receive(value) { snippets = value; },
     setViewing(value) { viewing = value; },
     placements,
@@ -374,4 +376,21 @@ test('hover reports direct viewing without pinning or losing it on refresh', asy
   list.pointerleave();
   await panel.finishFeedback();
   assert.equal(panel.requests.at(-1)[1].view, 'overview');
+});
+
+test('turning the page preserves the shared preview until the student shares again', async () => {
+  const panel = openClassPanel('student', undefined, new Map(), 'first');
+  assert.equal(panel.element('#class-join-option').hidden, false);
+  assert.equal(panel.element('#class-start').hidden, false);
+  panel.element('#class-code').value = 'A1B2C3';
+  await panel.element('#class-form').submit({ preventDefault() {} });
+  await panel.finishFeedback();
+  assert.equal(panel.requests.at(-1)[1].preview, 'data:image/jpeg;base64,page');
+  panel.setImage('data:image/jpeg;base64,different');
+  panel.turnTo('second');
+  await panel.finishFeedback();
+  assert.equal(panel.requests.at(-1)[1].preview, undefined);
+  panel.element('#class-share-page').click();
+  await panel.finishFeedback();
+  assert.equal(panel.requests.at(-1)[1].preview, 'data:image/jpeg;base64,different');
 });

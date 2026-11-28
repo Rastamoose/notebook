@@ -24,6 +24,8 @@ Use solid fills throughout. Leave out gradients, gloss and elevation shadows. Re
 
 ## Apply it across the workspace
 
+- **Notebook shelf.** Use solid covers with a narrow, darker spine. Place the editable title on the cover and give each book a clear Open action. Use the stronger blue for New notebook and a mist fill for Try class demo.
+- **Page controls.** Keep the Pages icon and Notebooks return control stacked at the top left. Float the pager at the bottom edge and use tabular numerals. The left rail scrolls independently, with page numbers below the previews and a blue outline on the current page.
 - **Writing bar.** Float one compact bar above the paper. Group Pen, Lasso and Hand together. Use icon-only writing controls. Group Undo and Redo after the colour swatches, with a divider before the pair. Selecting Lasso highlights it in place. Finishing a selection reveals a small “Send to class” action beside the selected ink. Class membership controls belong to the detached circle.
 - **Dropbox.** Anchor the tray at the lower left using the same outer gutter. Use a grey-blue fill, fine dashed edge, white thumbnails and “2 of 3” pill inside the upper-right corner. Show several thumbnails side by side and scroll horizontally at the tray’s width limit. Keep thumbnail heights bounded.
 - **Image and snippet selection.** Use a light solid border on placed items and four short blue tabs centred on the edges of every placed frame. Use a small round resize dot with a 44 px pen target. Keep Copy, Paste and Delete in a flat strip beside the selection. Offer Send to class in the same strip while teaching.

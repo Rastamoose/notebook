@@ -3,6 +3,7 @@ import sys
 import unittest
 from http.client import HTTPConnection
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Thread
 from unittest.mock import patch
 
@@ -12,7 +13,9 @@ from classroom_server import ClassroomServer
 
 class ClassroomTest(unittest.TestCase):
     def setUp(self):
-        self.server = ClassroomServer(('127.0.0.1', 0))
+        directory = self.enterContext(TemporaryDirectory())
+        self.records = Path(directory)
+        self.server = ClassroomServer(('127.0.0.1', 0), self.records)
         thread = Thread(target=self.server.serve_forever, daemon=True)
         thread.start()
         self.addCleanup(thread.join)
@@ -39,6 +42,26 @@ class ClassroomTest(unittest.TestCase):
         self.assertEqual(student['role'], 'student')
         self.assertEqual(student['code'], teacher['code'])
         self.assertNotEqual(teacher['member'], student['member'])
+
+    def test_only_teacher_can_end_and_archive_an_immutable_session(self):
+        _, teacher = self.request('POST', '/api/classes', {})
+        _, student = self.request('POST', '/api/classes/join', {'code': teacher['code']})
+        snippet = {'image': 'data:image/jpeg;base64,/9j/4P/Z', 'width': 320, 'height': 80}
+        for width in (320, 180):
+            self.assertEqual(self.request('POST', '/api/classes/snippets', {**teacher, **snippet, 'width': width})[0], 201)
+        page = {'version': 2, 'strokes': [{'points': [{'x': 1, 'y': 2}]}], 'images': []}
+        self.assertEqual(self.request('POST', '/api/classes/end', {**student, 'page': page})[0], 403)
+        self.assertEqual(list(self.records.iterdir()), [])
+        status, record = self.request('POST', '/api/classes/end', {**teacher, 'page': page})
+        self.assertEqual(status, 200)
+        path = self.records / (record['id'] + '.json')
+        final = json.loads(path.read_text())
+        self.assertEqual(final['page'], page)
+        self.assertEqual([item['width'] for item in final['snippets']], [320, 180])
+        self.assertEqual(self.request('POST', '/api/classes/preview', student)[0], 403)
+        page['strokes'].clear()
+        self.assertEqual(self.request('POST', '/api/classes/end', {**teacher, 'page': page}), (200, record))
+        self.assertEqual(json.loads(path.read_text()), final)
 
     def test_invalid_and_unknown_codes(self):
         for code, expected in [('???', 400), (23, 400), ('ABCDEF', 404)]:

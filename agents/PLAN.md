@@ -49,7 +49,8 @@ See the [classroom walkthrough](CLASSROOM-DRAFT.md) for interaction details.
 
 ## Live session record
 
-- [ ] Starting a class creates a teacher-owned live session. Keep every snippet sent to the class in send order, including ones students never placed. On ending the class, save the teacher notebook page as it stood at that moment. Later edits to the notebook must leave that snapshot intact. Reopening past classes is a later milestone.
+- [x] Starting a class creates a teacher-owned live session. Keep every snippet sent to the class in send order, including ones students never placed. On ending the class, save the teacher notebook page as it stood at that moment. Later edits to the notebook must leave that snapshot intact. Reopening past classes is a later milestone.
+  - End class writes the final page and sent snippets in order to a private JSON record on the server. Automated checks verify ownership, ordering and snapshot immutability.
 - [ ] Rehearse the [stage demo](DEMO.md) with one teacher and two independent student notebooks.
 
 ## Stage walkthrough and styling handoff
@@ -69,16 +70,18 @@ See the [classroom walkthrough](CLASSROOM-DRAFT.md) for interaction details.
 
 ## Public website and notebook entry
 
-- [ ] Use **Notebook** as the working name. Home is the notebook shelf. Show named covers, “New notebook” and the secondary “Try class demo” action. Start with one usable book called “My notebook”. Put its editable title on its cover. Give each book a solid cover colour and a narrow spine. Omit taglines and introductory copy.
-- [ ] Opening a cover takes the visitor to the last page used in that book, with the pen ready. A small “Notebooks” control returns to the shelf. Keep the same shelf and page controls for teachers and students.
-- [ ] Keep class creation and joining in the existing class circle. Keep the role switcher accessible for the pitch through an explicit demo entry. A normal visitor can write before making any class choice.
+- [x] Use **Notebook** as the working name. Home is the notebook shelf. Show named covers, “New notebook” and the secondary “Try class demo” action. Start with one usable book called “My notebook”. Put its editable title on its cover. Give each book a solid cover colour and a narrow spine. Omit taglines and introductory copy.
+- [x] Opening a cover takes the visitor to the last page used in that book, with the pen ready. A small “Notebooks” control returns to the shelf. Keep the same shelf and page controls for teachers and students.
+- [x] Keep class creation and joining in the existing class circle. Keep the role switcher accessible for the pitch through an explicit demo entry. A normal visitor can write before making any class choice.
 - [ ] Serve the home, editor and classroom API together from one public HTTPS origin. Verify from a fresh browser that the submitted link opens, drawing survives leaving and returning, and a second device can join a class and receive a snippet. Verify the teacher session record separately before promising session history. Live rooms currently reset on server restart.
+  - The local server serves all routes on one origin. Public verification needs an HTTPS deployment target and a second device.
 
 ## Books and pages
 
-- [ ] Give each notebook its own ordered pages. A new book opens at page 1. Keep a quiet page control at the bottom edge: previous, “3 / 8”, next. On the last page, replace next with “+ Page” to append a blank sheet. Save the current page before turning.
-- [ ] Open each notebook with its PDF-viewer-style left thumbnail rail collapsed. The top-left sidebar icon toggles it. Tapping the page count opens the same rail. Scroll thumbnails independently of the writing surface. Show actual handwriting and placed snippets, a page number beneath each thumbnail, and a blue outline around the current page. Selecting a thumbnail jumps to that page and leaves the rail open until dismissed.
-- [ ] Let the writer add a named divider before a page. Show it inline in the rail. Page numbers continue across dividers, and the arrows turn straight across them. A new notebook starts with page 1 and no sections. Use arrows for the first version and keep the existing canvas pan gesture.
-- [ ] Store books and pages under stable IDs within each existing profile. Keep ink, placed images and pan position with their page. Remember the last-open page per book. Bring existing single-page work into page 1 of the starter notebook, preserving the original until the new copy saves successfully.
-- [ ] Joining a class shares the page open at join time. Proposed privacy default: turning to another page leaves the shared page pinned until the student explicitly shares a different one. Keep the class dropbox attached to the session.
-- [ ] Demo check: rename the starter book “Maths”, write on page 1, add page 2 and place a question there. Open another book, then return to Maths and land on page 2. Jump back to page 1 by its thumbnail. Reload and verify both books and their distinct pages survive.
+- [x] Give each notebook its own ordered pages. A new book opens at page 1. Keep a quiet page control at the bottom edge: previous, “3 / 8”, next. On the last page, replace next with “+ Page” to append a blank sheet. Save the current page before turning.
+- [x] Open each notebook with its PDF-viewer-style left thumbnail rail collapsed. The top-left sidebar icon toggles it. Tapping the page count opens the same rail. Scroll thumbnails independently of the writing surface. Show actual handwriting and placed snippets, a page number beneath each thumbnail, and a blue outline around the current page. Selecting a thumbnail jumps to that page and leaves the rail open until dismissed.
+- [x] Let the writer add a named divider before a page. Show it inline in the rail. Page numbers continue across dividers, and the arrows turn straight across them. A new notebook starts with page 1 and no sections. Use arrows for the first version and keep the existing canvas pan gesture.
+- [x] Store books and pages under stable IDs within each existing profile. Keep ink, placed images and pan position with their page. Remember the last-open page per book. Bring existing single-page work into page 1 of the starter notebook, preserving the original until the new copy saves successfully.
+- [x] Joining a class shares the page open at join time. Turning to another page leaves the shared page pinned until the student explicitly shares a different one. Keep the class dropbox attached to the session.
+- [x] Demo check: rename the starter book “Maths”, write on page 1, add page 2 and place a question there. Open another book, then return to Maths and land on page 2. Jump back to page 1 by its thumbnail. Reload and verify both books and their distinct pages survive.
+  - Verified the shelf, migration, divider, page controls and reload in headless Firefox. A teacher and two student frames also verified pinned previews, independent trays and class ending. The presentation rehearsal remains open.

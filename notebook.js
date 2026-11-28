@@ -11,14 +11,18 @@ const penOptions = document.querySelector('#pen-options');
 const addImageButton = document.querySelector('#add-image');
 const imageFile = document.querySelector('#image-file');
 const importStatus = document.querySelector('#import-status');
-const storageKey = demoProfile.id === 'teacher' ? 'notebook.page.v1' : 'notebook.page.v1.' + demoProfile.id;
+const legacyPageKey = demoProfile.id === 'teacher' ? 'notebook.page.v1' : 'notebook.page.v1.' + demoProfile.id;
+let storageKey = legacyPageKey;
 const placedImages = [];
 const deletedSnippetKeys = new Set();
 let selectedImage;
 let copiedImage;
 let imageResize;
+let pendingImages = 0;
 let lastSaved;
-const strokes = loadPage();
+let viewLeft = 0;
+let viewTop = 0;
+let strokes = document.querySelector('#notebook-editor') ? [] : loadPage();
 const undoEdits = strokes.map(strokeEdit);
 const redoEdits = [];
 let activeStroke = null;
@@ -27,8 +31,6 @@ let pan = null;
 let tool = 'pen';
 let penColor = '#243149';
 let penWidth = 2.5;
-let viewLeft = 0;
-let viewTop = 0;
 let width;
 let height;
 
@@ -103,7 +105,7 @@ function loadPage() {
         points: [], left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
       for (const point of points) {
         addPoint(restoredStroke, {
-          x: relativeX ? point.x * workspace.clientWidth : point.x,
+          x: relativeX ? point.x * (workspace.clientWidth || window.innerWidth) : point.x,
           y: legacy ? point.y * oldHeight : point.y,
         });
       }
@@ -125,6 +127,8 @@ function loadPage() {
         if (typeof key === 'string') deletedSnippetKeys.add(key);
       }
     }
+    viewLeft = Number.isFinite(stored.viewLeft) ? stored.viewLeft : 0;
+    viewTop = Number.isFinite(stored.viewTop) ? stored.viewTop : 0;
     lastSaved = saved;
     return restored;
   } catch {
@@ -133,33 +137,59 @@ function loadPage() {
   }
 }
 
-async function savePage() {
-  if (lastSaved === undefined) return;
-  const data = JSON.stringify({
-    version: 2,
+function serializePage() {
+  return JSON.stringify({
+    version: 2, viewLeft, viewTop,
     strokes: strokes.map(({ color, width, points }) => ({ color, width, points })),
     images: placedImages.map(({ source, key, x, y, width, height }) => ({ source, key, x, y, width, height })),
     deletedSnippetKeys: [...deletedSnippetKeys],
   });
+}
+
+async function savePage() {
+  if (lastSaved === undefined) return false;
+  const key = storageKey;
+  const data = serializePage();
   try {
     const write = () => {
-      if (localStorage.getItem(storageKey) !== lastSaved) {
-        saveStatus.textContent = 'The saved page changed in another tab. This tab’s changes are unsaved.';
-        return;
+      if (key !== storageKey) return false;
+      if (data === lastSaved) {
+        saveStatus.textContent = '';
+        return true;
       }
-      localStorage.setItem(storageKey, data);
+      if (localStorage.getItem(key) !== lastSaved) {
+        saveStatus.textContent = 'The saved page changed in another tab. This tab’s changes are unsaved.';
+        return false;
+      }
+      localStorage.setItem(key, data);
       lastSaved = data;
       saveStatus.textContent = '';
+      return true;
     };
     if (navigator.locks) {
-      await navigator.locks.request(storageKey, write);
+      return await navigator.locks.request(key, write);
     } else {
       // shortcut: use one tab on browsers without Web Locks, move to transactional storage if needed.
-      write();
+      return write();
     }
   } catch {
     saveStatus.textContent = 'Could not save the page. Keep this tab open to retain your ink.';
+    return false;
   }
+}
+
+function openSavedPage(key) {
+  storageKey = key;
+  lastSaved = undefined;
+  placedImages.length = 0;
+  deletedSnippetKeys.clear();
+  selectedImage = undefined;
+  viewLeft = viewTop = 0;
+  strokes = loadPage();
+  undoEdits.length = 0;
+  for (const stroke of strokes) undoEdits.push(strokeEdit(stroke));
+  redoEdits.length = 0;
+  updateHistoryButtons();
 }
 
 function addPoint(stroke, point) {
@@ -189,9 +219,10 @@ function drawPoint(point, previous, context = ink, left = viewLeft, top = viewTo
   }
 }
 
-function paintNotebook(context, left, top, regionWidth, regionHeight, showTabs = false) {
+function paintNotebook(context, left, top, regionWidth, regionHeight, showTabs = false,
+  pageStrokes = strokes, pageImages = placedImages) {
   context.lineCap = 'round';
-  for (const item of placedImages) {
+  for (const item of pageImages) {
     if (item.image.complete && item.image.naturalWidth) {
       const x = item.x - left;
       const y = item.y - top;
@@ -212,7 +243,7 @@ function paintNotebook(context, left, top, regionWidth, regionHeight, showTabs =
       }
     }
   }
-  for (const stroke of strokes) {
+  for (const stroke of pageStrokes) {
     const radius = stroke.width / 2;
     if (stroke.right + radius < left || stroke.left - radius > left + regionWidth ||
         stroke.bottom + radius < top || stroke.top - radius > top + regionHeight) continue;
@@ -259,8 +290,13 @@ async function placeNotebookSnippet(source, key, clientX, clientY, originalWidth
   const x = clientX - bounds.left + viewLeft;
   const y = clientY - bounds.top + viewTop;
   const image = new Image();
-  image.src = source;
-  await image.decode();
+  pendingImages++;
+  try {
+    image.src = source;
+    await image.decode();
+  } finally {
+    pendingImages--;
+  }
   insertNotebookImage({
     source, key, image, x, y,
     width: originalWidth ?? image.naturalWidth, height: originalHeight ?? image.naturalHeight,
@@ -392,6 +428,7 @@ for (const name of ['pointercancel', 'lostpointercapture']) {
 }
 
 function resize() {
+  if (!workspace.clientWidth || !workspace.clientHeight) return;
   width = workspace.clientWidth;
   height = workspace.clientHeight;
   const scale = window.devicePixelRatio;
@@ -407,6 +444,7 @@ function panBy(x, y) {
   viewLeft += x;
   viewTop += y;
   redraw();
+  page.dispatchEvent(new Event('notebook-pan'));
 }
 
 for (const [setting, select] of [
@@ -565,7 +603,7 @@ function updateHistoryButtons() {
 }
 
 document.addEventListener('keydown', event => {
-  if (event.defaultPrevented || event.isComposing || event.altKey || event.metaKey ||
+  if (workspace.closest?.('[hidden], [inert]') || event.defaultPrevented || event.isComposing || event.altKey || event.metaKey ||
       event.target?.closest?.('input, textarea, select, [contenteditable]')) return;
   const key = event.key.toLowerCase();
   if (event.ctrlKey && !event.shiftKey) {
