@@ -14,7 +14,8 @@ Pan the page with the Hand tool, a finger, or a trackpad. Use a mouse wheel to
 move vertically and Shift+wheel to move horizontally. With the page focused,
 use the arrow keys to move in any direction.
 Use **H** for Hand, **P** for Pen, **Ctrl+Z** to undo and **Ctrl+Y** to redo ink
-and snippet edits.
+and page edits. Use **Text**, then tap the page to type a block. Select a block
+with **Hand** to move, edit, copy, or delete it.
 
 As Teacher, open the round **Class** button at the top right, choose **Create
 class**, and select **Copy code**. Switch to a student and choose

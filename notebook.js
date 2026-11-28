@@ -11,6 +11,12 @@ const penOptions = document.querySelector('#pen-options');
 const addImageButton = document.querySelector('#add-image');
 const imageFile = document.querySelector('#image-file');
 const importStatus = document.querySelector('#import-status');
+const textEditor = document.querySelector('#text-editor');
+const textInput = document.querySelector('#text-content');
+const editTextButton = document.querySelector('#text-edit');
+const textFont = '18px system-ui, sans-serif';
+const textLineHeight = 25;
+let textDraft;
 const legacyPageKey = demoProfile.id === 'teacher' ? 'notebook.page.v1' : 'notebook.page.v1.' + demoProfile.id;
 let storageKey = legacyPageKey;
 const placedImages = [];
@@ -39,7 +45,7 @@ penOptions.addEventListener('click', () => {
   penOptions.setAttribute('aria-expanded', String(!open));
 });
 
-addImageButton.addEventListener('click', () => imageFile.click());
+addImageButton.addEventListener('click', () => { if (!textDraft) imageFile.click(); });
 imageFile.addEventListener('change', async () => {
   const file = imageFile.files[0];
   imageFile.value = '';
@@ -113,15 +119,13 @@ function loadPage() {
     });
     const images = relativeX ? [] : stored.images ?? [];
     if (!Array.isArray(images) || !images.every(item =>
-      typeof item?.source === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(item.source) &&
-      [item.x, item.y, item.width, item.height].every(Number.isFinite) &&
-      item.width > 0 && item.height > 0)) throw new Error('Invalid saved images');
-    for (const item of images) {
-      const image = new Image();
-      image.addEventListener('load', redraw, { once: true });
-      image.src = item.source;
-      placedImages.push({ ...item, image });
+      [item?.x, item?.y, item?.width, item?.height].every(Number.isFinite) &&
+      item.width > 0 && item.height > 0 &&
+      (typeof item.text === 'string' ? item.text.length <= 4000
+        : typeof item.source === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(item.source)))) {
+      throw new Error('Invalid saved items');
     }
+    for (const item of images) placedImages.push(restorePlacedItem(item, redraw));
     if (!relativeX && Array.isArray(stored.deletedSnippetKeys)) {
       for (const key of stored.deletedSnippetKeys) {
         if (typeof key === 'string') deletedSnippetKeys.add(key);
@@ -141,7 +145,8 @@ function serializePage() {
   return JSON.stringify({
     version: 2, viewLeft, viewTop,
     strokes: strokes.map(({ color, width, points }) => ({ color, width, points })),
-    images: placedImages.map(({ source, key, x, y, width, height }) => ({ source, key, x, y, width, height })),
+    images: placedImages.map(({ source, key, text, x, y, width, height }) =>
+      ({ source, key, text, x, y, width, height })),
     deletedSnippetKeys: [...deletedSnippetKeys],
   });
 }
@@ -219,11 +224,96 @@ function drawPoint(point, previous, context = ink, left = viewLeft, top = viewTo
   }
 }
 
+function layoutText(text, blockWidth) {
+  ink.font = textFont;
+  const lines = [];
+  for (const paragraph of text.split('\n')) {
+    let line = '';
+    for (const word of paragraph.match(/\S+|\s+/gu) ?? []) {
+      if (ink.measureText(line + word).width <= blockWidth) {
+        line += word;
+        continue;
+      }
+      if (line.trimEnd()) lines.push(line.trimEnd());
+      line = '';
+      if (!word.trim()) continue;
+      for (const character of word) {
+        if (line && ink.measureText(line + character).width > blockWidth) {
+          lines.push(line);
+          line = '';
+        }
+        line += character;
+      }
+    }
+    lines.push(line.trimEnd());
+  }
+  return { text, lines, height: lines.length * textLineHeight };
+}
+
+function restorePlacedItem(item, onLoad) {
+  if (typeof item.text === 'string') return { ...item, ...layoutText(item.text, item.width) };
+  const image = new Image();
+  image.addEventListener('load', onLoad, { once: true });
+  image.src = item.source;
+  return { ...item, image };
+}
+
+function openTextEditor(x, y, item) {
+  if (!textEditor || textDraft || activeStroke || pan || imageResize) return;
+  const blockWidth = item?.width ?? Math.max(120, Math.min(360, width - 32));
+  textDraft = { x, y, width: blockWidth, item };
+  textInput.value = item?.text ?? '';
+  textEditor.hidden = false;
+  textEditor.style.left = Math.max(8, Math.min(x - viewLeft, width - textEditor.offsetWidth - 8)) + 'px';
+  textEditor.style.top = Math.max(8, Math.min(y - viewTop, height - textEditor.offsetHeight - 8)) + 'px';
+  textInput.focus();
+}
+
+function closeTextEditor() {
+  textDraft = undefined;
+  textEditor.hidden = true;
+  workspace.focus();
+}
+
+textEditor?.addEventListener('submit', event => {
+  event.preventDefault();
+  if (!textDraft || !textInput.value.trim()) return;
+  const { x, y, width: blockWidth, item } = textDraft;
+  const text = textInput.value.trimEnd();
+  closeTextEditor();
+  if (item?.text === text) return;
+  const content = layoutText(text, blockWidth);
+  if (!item) {
+    insertNotebookImage({ x, y, width: blockWidth, ...content });
+    return;
+  }
+  const before = { text: item.text, lines: item.lines, height: item.height };
+  Object.assign(item, content);
+  recordImageChange(item, before, content);
+  redraw();
+});
+textEditor?.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !event.isComposing) {
+    event.preventDefault();
+    closeTextEditor();
+  }
+});
+document.querySelector('#text-cancel')?.addEventListener('click', closeTextEditor);
+editTextButton?.addEventListener('click', () => {
+  if (selectedImage?.text !== undefined) openTextEditor(selectedImage.x, selectedImage.y, selectedImage);
+});
+
 function paintNotebook(context, left, top, regionWidth, regionHeight, showTabs = false,
   pageStrokes = strokes, pageImages = placedImages) {
   context.lineCap = 'round';
   for (const item of pageImages) {
-    if (item.image.complete && item.image.naturalWidth) {
+    if (item.text !== undefined) {
+      context.font = textFont;
+      context.fillStyle = '#243149';
+      context.textBaseline = 'top';
+      item.lines.forEach((line, index) =>
+        context.fillText(line, item.x - left, item.y - top + index * textLineHeight));
+    } else if (item.image.complete && item.image.naturalWidth) {
       const x = item.x - left;
       const y = item.y - top;
       context.drawImage(item.image, x, y, item.width, item.height);
@@ -270,7 +360,10 @@ function updateImageSelection() {
   const bottom = top + selectedImage.height;
   const visible = right > 0 && bottom > 0 && left < width && top < height;
   imageActions.hidden = !visible;
-  resizeHandle.hidden = !visible && !imageResize;
+  const textSelected = selectedImage.text !== undefined;
+  resizeHandle.hidden = textSelected || (!visible && !imageResize);
+  if (editTextButton) editTextButton.hidden = !textSelected;
+  imageActions.classList?.toggle('text-selected', textSelected);
   if (!visible) return;
   resizeHandle.style.left = right + 'px';
   resizeHandle.style.top = bottom + 'px';
@@ -323,15 +416,15 @@ function insertNotebookImage(item, onPlacement) {
 }
 
 function copySelectedImage() {
-  if (!selectedImage || activeStroke || pan || imageResize) return false;
-  const { source, image, width, height } = selectedImage;
-  copiedImage = { source, image, width, height };
+  if (textDraft || !selectedImage || activeStroke || pan || imageResize) return false;
+  const { source, image, text, lines, width, height } = selectedImage;
+  copiedImage = { source, image, text, lines, width, height };
   updateImageSelection();
   return true;
 }
 
 function pasteSelectedImage() {
-  if (!copiedImage || activeStroke || pan || imageResize) return false;
+  if (textDraft || !copiedImage || activeStroke || pan || imageResize) return false;
   const offset = 24;
   const x = selectedImage ? Math.min(selectedImage.x + offset, viewLeft + width - offset) : viewLeft + width / 3;
   const y = selectedImage ? Math.min(selectedImage.y + offset, viewTop + height - offset) : viewTop + height / 3;
@@ -340,7 +433,7 @@ function pasteSelectedImage() {
 }
 
 function deleteSelectedImage() {
-  if (!selectedImage || activeStroke || pan || imageResize) return false;
+  if (textDraft || !selectedImage || activeStroke || pan || imageResize) return false;
   const item = selectedImage;
   const index = placedImages.indexOf(item);
   const edit = {
@@ -440,7 +533,7 @@ function resize() {
 }
 
 function panBy(x, y) {
-  if (activeStroke || imageResize || pan?.image) return;
+  if (textDraft || activeStroke || imageResize || pan?.image) return;
   viewLeft += x;
   viewTop += y;
   redraw();
@@ -455,6 +548,7 @@ for (const [setting, select] of [
   const options = document.querySelectorAll('[data-' + setting + ']');
   for (const option of options) {
     option.addEventListener('click', () => {
+      if (textDraft && setting === 'tool') return;
       select(option.dataset[setting]);
       for (const button of options) button.setAttribute('aria-pressed', button === option);
       if (setting === 'tool') {
@@ -484,7 +578,15 @@ function appendPoints(events) {
 }
 
 page.addEventListener('pointerdown', event => {
-  if (activeStroke || pan || imageResize || event.button !== 0) return;
+  if (textDraft || activeStroke || pan || imageResize || event.button !== 0) return;
+  if (tool === 'text') {
+    const bounds = page.getBoundingClientRect();
+    const hit = notebookImageAt(event.clientX, event.clientY);
+    const item = hit?.text !== undefined ? hit : undefined;
+    openTextEditor(item?.x ?? event.clientX - bounds.left + viewLeft,
+      item?.y ?? event.clientY - bounds.top + viewTop, item);
+    return;
+  }
   page.setPointerCapture(event.pointerId);
   if (tool === 'hand' || event.pointerType === 'touch') {
     const image = tool === 'hand' ? notebookImageAt(event.clientX, event.clientY) : undefined;
@@ -585,7 +687,7 @@ function recordImageChange(item, before, after) {
 }
 
 function replayEdit(from, to, direction) {
-  if (activeStroke || imageResize || pan?.image || !from.length) return;
+  if (textDraft || activeStroke || imageResize || pan?.image || !from.length) return;
   const edit = from.pop();
   edit[direction]();
   to.push(edit);
@@ -603,7 +705,7 @@ function updateHistoryButtons() {
 }
 
 document.addEventListener('keydown', event => {
-  if (workspace.closest?.('[hidden], [inert]') || event.defaultPrevented || event.isComposing || event.altKey || event.metaKey ||
+  if (textDraft || workspace.closest?.('[hidden], [inert]') || event.defaultPrevented || event.isComposing || event.altKey || event.metaKey ||
       event.target?.closest?.('input, textarea, select, [contenteditable]')) return;
   const key = event.key.toLowerCase();
   if (event.ctrlKey && !event.shiftKey) {
@@ -638,7 +740,7 @@ updateHistoryButtons();
 resize();
 new ResizeObserver(resize).observe(workspace);
 workspace.addEventListener('wheel', event => {
-  if (event.ctrlKey || event.metaKey) return;
+  if (textDraft || event.ctrlKey || event.metaKey) return;
   event.preventDefault();
   const mode = event.deltaMode;
   const horizontal = event.shiftKey && !event.deltaX;
@@ -649,6 +751,12 @@ workspace.addEventListener('wheel', event => {
 }, { passive: false });
 
 workspace.addEventListener('keydown', event => {
+  if (event.target && event.target !== workspace) return;
+  if (event.key === 'Enter' && tool === 'text') {
+    event.preventDefault();
+    openTextEditor(viewLeft + width / 4, viewTop + height / 4);
+    return;
+  }
   const direction = {
     ArrowLeft: [-48, 0], ArrowRight: [48, 0],
     ArrowUp: [0, -48], ArrowDown: [0, 48],
@@ -769,7 +877,7 @@ function renderShelf() {
 
 async function leavePage() {
   if (!openBook) return true;
-  if (activeStroke || pan || imageResize || pendingImages || addImageButton.disabled) {
+  if (textDraft || activeStroke || pan || imageResize || pendingImages || addImageButton.disabled) {
     booksStatus.textContent = 'Finish the current edit before turning the page.';
     return false;
   }
@@ -842,12 +950,8 @@ function pageThumbnail(canvas, id) {
       stroke.points.forEach(point => addPoint(mark, point));
       return mark;
     });
-    const images = (saved.images ?? []).map(item => ({ ...item, image: new Image() }));
     const repaint = () => draw(marks, images, saved.viewLeft ?? 0, saved.viewTop ?? 0);
-    for (const item of images) {
-      item.image.addEventListener('load', repaint, { once: true });
-      item.image.src = item.source;
-    }
+    const images = (saved.images ?? []).map(item => restorePlacedItem(item, repaint));
     repaint();
   } catch {
     // A damaged preview should not disable page navigation.

@@ -25,14 +25,18 @@ function openNotebook(storage = new Map(), locks, profileId = 'teacher') {
   const addImage = actionButton();
   const imageFile = { ...actionButton(), click() {} };
   const importStatus = {};
+  const textEditor = { ...actionButton(), style: {}, offsetWidth: 320, offsetHeight: 144, hidden: true };
+  const textInput = { focus() {} };
+  const editText = actionButton();
   const scroll = {
+    focus() {},
     clientHeight: 300, clientWidth: 400,
     addEventListener: (type, callback) => { scroll[type] = callback; },
   };
   let color;
   let lineWidth;
   const options = [
-    { dataset: { tool: 'pen' } }, { dataset: { tool: 'hand' } },
+    { dataset: { tool: 'pen' } }, { dataset: { tool: 'hand' } }, { dataset: { tool: 'text' } },
     { dataset: { color: '#243149' } }, { dataset: { color: '#a53442' } },
     { dataset: { width: '2.5' } }, { dataset: { width: '6' } },
   ];
@@ -56,6 +60,8 @@ function openNotebook(storage = new Map(), locks, profileId = 'teacher') {
       drawImage: (_, x, y, width, height) => ink.push(['image', x, y, width, height]),
       strokeRect() {},
       roundRect: (...shape) => tabs.push(shape),
+      measureText: value => ({ width: value.length * 9 }),
+      fillText: (value, x, y) => ink.push(['text', value, x, y]),
     }),
     getBoundingClientRect: () => ({ left: 10, top: 20, width: 400, height: 300 }),
     dataset: {}, style: {},
@@ -72,6 +78,7 @@ function openNotebook(storage = new Map(), locks, profileId = 'teacher') {
         '#image-actions': actions,
         '#image-copy': copy, '#image-paste': paste, '#image-delete': remove,
         '#add-image': addImage, '#image-file': imageFile, '#import-status': importStatus,
+        '#text-editor': textEditor, '#text-content': textInput, '#text-edit': editText,
       })[selector],
       createElement: () => ({
         getContext: () => ({ fillRect() {}, drawImage() {} }),
@@ -111,6 +118,9 @@ function openNotebook(storage = new Map(), locks, profileId = 'teacher') {
     remove,
     imageFile,
     importStatus,
+    editText,
+    textEditor,
+    typeText(value) { textInput.value = value; textEditor.submit({ preventDefault() {} }); },
     place: browser.placeNotebookSnippet,
     openPage(key) { browser.openSavedPage(key); scroll.observer(); },
     hasSnippet: browser.notebookHasSnippet,
@@ -423,4 +433,23 @@ test('turning a page restores its own ink, placed images and pan', async () => {
   assert.deepEqual(notebook.ink, [['dot', 50, 60]]);
   notebook.openPage('book-one.page-two');
   assert.deepEqual(notebook.ink, [['image', 70, 80, 100, 50]]);
+});
+
+test('typed blocks save, reopen, and undo edits with the same history as ink', () => {
+  const storage = new Map();
+  const notebook = openNotebook(storage);
+  notebook.choose('text');
+  notebook.send('pointerdown', 40, 50);
+  assert.equal(notebook.textEditor.hidden, false);
+  notebook.typeText('First line\nSecond line');
+  assert.deepEqual(notebook.ink, [['text', 'First line', 40, 50], ['text', 'Second line', 40, 75]]);
+  notebook.editText.click();
+  notebook.typeText('Updated');
+  assert.deepEqual(openNotebook(storage).ink, [['text', 'Updated', 40, 50]]);
+  notebook.undo.click();
+  assert.deepEqual(openNotebook(storage).ink, [['text', 'First line', 40, 50], ['text', 'Second line', 40, 75]]);
+  notebook.editText.click();
+  notebook.typeText('First line\nSecond line');
+  notebook.redo.click();
+  assert.deepEqual(openNotebook(storage).ink, [['text', 'Updated', 40, 50]]);
 });

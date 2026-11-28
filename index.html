@@ -130,6 +130,7 @@
       touch-action: none;
       cursor: crosshair;
     }
+    canvas[data-tool="text"] { cursor: text; }
     canvas[data-tool="hand"] { cursor: grab; }
     canvas[data-tool="hand"]:active { cursor: grabbing; }
     #class-button {
@@ -452,6 +453,29 @@
       background: var(--mist);
     }
     #image-actions[hidden], #image-paste[hidden], #image-send[hidden], #image-status:empty { display: none; }
+    #text-edit[hidden], #image-actions.text-selected #image-send { display: none; }
+    #text-editor {
+      position: absolute;
+      z-index: 2;
+      box-sizing: border-box;
+      width: min(360px, calc(100% - 16px));
+      padding: 8px;
+      border-radius: 12px;
+      background: var(--floating-control);
+    }
+    #text-editor textarea {
+      display: block;
+      box-sizing: border-box;
+      width: 100%;
+      padding: 8px;
+      border: 1px solid #a9b9c8;
+      border-radius: 8px;
+      color: #243149;
+      font: 18px/25px system-ui, sans-serif;
+      resize: vertical;
+    }
+    #text-editor div { display: flex; justify-content: flex-end; gap: 4px; }
+    #text-editor button[type="submit"] { background: var(--selected); }
     #image-status { padding: 4px 8px; align-self: center; }
     #notebook-shelf { max-width: 65rem; margin-inline: auto; padding: clamp(20px, 5vw, 64px); }
     #notebook-shelf h1 { margin: 0; font-size: clamp(1.75rem, 5vw, 2.75rem); }
@@ -549,7 +573,7 @@
       #page-rail { top: calc(var(--outer) + env(safe-area-inset-top) + 136px); }
       header:has(#pen-options[aria-expanded="true"]) ~ #page-rail { top: calc(var(--outer) + env(safe-area-inset-top) + 180px); }
     }
-    @media (max-width: 380px) {
+    @media (max-width: 440px) {
       #page-rail { top: calc(var(--outer) + env(safe-area-inset-top) + 180px); }
       header:has(#pen-options[aria-expanded="true"]) ~ #page-rail { top: calc(var(--outer) + env(safe-area-inset-top) + 224px); }
     }
@@ -626,6 +650,12 @@
               <path d="M7 12V7a1.5 1.5 0 0 1 3 0v4-6a1.5 1.5 0 0 1 3 0v6-5a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v5c0 4-2 7-6 7h-1c-3 0-4-2-6-4l-2-3a1.5 1.5 0 0 1 2-2l1 1"/>
             </svg>
           </button>
+          <button class="writing-tool" type="button" data-tool="text" aria-pressed="false" aria-label="Text" title="Text">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 7V5h14v2M12 5v14m-3 0h6"/>
+            </svg>
+          </button>
           <button class="writing-tool" id="add-image" type="button" aria-label="Add image" title="Add image">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                  stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -683,8 +713,16 @@
       <svg id="lasso-outline" aria-hidden="true">
         <polyline id="lasso-line"/><rect id="lasso-box" visibility="hidden"/>
       </svg>
+      <form id="text-editor" hidden>
+        <textarea id="text-content" rows="4" maxlength="4000" required aria-label="Notebook text" placeholder="Type here"></textarea>
+        <div>
+          <button id="text-cancel" type="button">Cancel</button>
+          <button type="submit">Save</button>
+        </div>
+      </form>
       <button id="image-resize" type="button" aria-label="Resize selection" hidden></button>
       <div id="image-actions" role="group" aria-label="Selected item" hidden>
+        <button id="text-edit" type="button" hidden>Edit text</button>
         <button id="image-copy" type="button" aria-keyshortcuts="Control+C">Copy</button>
         <button id="image-paste" type="button" aria-keyshortcuts="Control+V" hidden>Paste</button>
         <button id="image-delete" type="button" aria-keyshortcuts="Delete">Delete</button>

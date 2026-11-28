@@ -590,7 +590,7 @@ function sendClassImage(image, width, height) {
 }
 
 imageSend.addEventListener('click', async () => {
-  if (classSession?.role !== 'teacher' || !selectedImage || imageSend.disabled) return;
+  if (classSession?.role !== 'teacher' || !selectedImage?.source || imageSend.disabled) return;
   const item = selectedImage;
   clearTimeout(imageFeedback);
   imageSend.disabled = true;
@@ -810,7 +810,7 @@ window.addEventListener('pagehide', () => {
 
 classEnd.addEventListener('click', async () => {
   if (classSession?.role !== 'teacher' || classEnd.disabled) return;
-  if (activeStroke || pan || imageResize || pendingImages || addImageButton.disabled || snippetSend.disabled || imageSend.disabled) {
+  if (textDraft || activeStroke || pan || imageResize || pendingImages || addImageButton.disabled || snippetSend.disabled || imageSend.disabled) {
     classStatus.textContent = 'Finish the current edit or send before ending class.';
     return;
   }
