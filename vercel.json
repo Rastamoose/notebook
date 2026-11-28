@@ -3,11 +3,11 @@
   "rewrites": [
     {
       "source": "/api/classes",
-      "destination": "https://mesa-normal-production-prospective.trycloudflare.com/api/classes"
+      "destination": "https://suited-mitsubishi-shut-snow.trycloudflare.com/api/classes"
     },
     {
       "source": "/api/classes/:path*",
-      "destination": "https://mesa-normal-production-prospective.trycloudflare.com/api/classes/:path*"
+      "destination": "https://suited-mitsubishi-shut-snow.trycloudflare.com/api/classes/:path*"
     }
   ]
 }
