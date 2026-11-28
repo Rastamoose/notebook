@@ -7,6 +7,10 @@ const saveStatus = document.querySelector('#save-status');
 const resizeHandle = document.querySelector('#image-resize');
 const imageActions = document.querySelector('#image-actions');
 const pasteImageButton = document.querySelector('#image-paste');
+const clipboardMenu = document.querySelector('#clipboard-menu');
+const menuCopy = document.querySelector('#clipboard-copy');
+const menuPaste = document.querySelector('#clipboard-paste');
+let pastePoint;
 const penOptions = document.querySelector('#pen-options');
 const addImageButton = document.querySelector('#add-image');
 const imageFile = document.querySelector('#image-file');
@@ -46,10 +50,14 @@ penOptions.addEventListener('click', () => {
 });
 
 addImageButton.addEventListener('click', () => { if (!textDraft) imageFile.click(); });
-imageFile.addEventListener('change', async () => {
+imageFile.addEventListener('change', () => {
   const file = imageFile.files[0];
   imageFile.value = '';
-  if (!file) return;
+  return file && importImage(file);
+});
+
+async function importImage(file, point) {
+  if (textDraft || addImageButton.disabled) return;
   importStatus.textContent = '';
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 20_000_000) {
     importStatus.textContent = 'Choose a PNG, JPEG or WebP image under 20 MB.';
@@ -77,15 +85,16 @@ imageFile.addEventListener('change', async () => {
     const displayWidth = output.width * fit;
     const displayHeight = output.height * fit;
     const bounds = page.getBoundingClientRect();
-    await placeNotebookSnippet(source, undefined, bounds.left + (width - displayWidth) / 2,
-      bounds.top + (height - displayHeight) / 2, displayWidth, displayHeight);
+    await placeNotebookSnippet(source, undefined,
+      bounds.left + (point ? point.x - viewLeft : (width - displayWidth) / 2),
+      bounds.top + (point ? point.y - viewTop : (height - displayHeight) / 2), displayWidth, displayHeight);
   } catch {
     importStatus.textContent = 'Could not open this image. Try another file.';
   } finally {
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     addImageButton.disabled = false;
   }
-});
+}
 
 function loadPage() {
   try {
@@ -419,15 +428,28 @@ function copySelectedImage() {
   if (textDraft || !selectedImage || activeStroke || pan || imageResize) return false;
   const { source, image, text, lines, width, height } = selectedImage;
   copiedImage = { source, image, text, lines, width, height };
+  if (text !== undefined && navigator.clipboard?.writeText) {
+    void navigator.clipboard.writeText(text).catch(() => {});
+  } else if (image?.naturalWidth && navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    canvas.getContext('2d').drawImage(image, 0, 0);
+    const png = new Promise((resolve, reject) => canvas.toBlob(blob => {
+      if (blob) resolve(blob);
+      else reject(new Error('Could not encode the clipboard image'));
+    }));
+    void navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]).catch(() => {});
+  }
   updateImageSelection();
   return true;
 }
 
-function pasteSelectedImage() {
+function pasteSelectedImage(point) {
   if (textDraft || !copiedImage || activeStroke || pan || imageResize) return false;
   const offset = 24;
-  const x = selectedImage ? Math.min(selectedImage.x + offset, viewLeft + width - offset) : viewLeft + width / 3;
-  const y = selectedImage ? Math.min(selectedImage.y + offset, viewTop + height - offset) : viewTop + height / 3;
+  const x = point?.x ?? (selectedImage ? Math.min(selectedImage.x + offset, viewLeft + width - offset) : viewLeft + width / 3);
+  const y = point?.y ?? (selectedImage ? Math.min(selectedImage.y + offset, viewTop + height - offset) : viewTop + height / 3);
   insertNotebookImage({ ...copiedImage, x, y });
   return true;
 }
@@ -455,7 +477,64 @@ function deleteSelectedImage() {
 }
 
 document.querySelector('#image-copy').addEventListener('click', copySelectedImage);
-pasteImageButton.addEventListener('click', pasteSelectedImage);
+pasteImageButton.addEventListener('click', () => pasteSelectedImage());
+
+document.addEventListener('paste', event => {
+  if (textDraft || activeStroke || pan || imageResize || workspace.closest?.('[hidden], [inert]') ||
+      event.target?.closest?.('input, textarea, select, [contenteditable]')) return;
+  const file = Array.from(event.clipboardData?.files ?? []).find(item => item.type.startsWith('image/'))
+    ?? Array.from(event.clipboardData?.items ?? []).find(item => item.kind === 'file' && item.type.startsWith('image/'))?.getAsFile();
+  if (file) {
+    event.preventDefault();
+    const point = clipboardMenu?.matches(':popover-open') ? pastePoint : undefined;
+    if (point) clipboardMenu.hidePopover();
+    return importImage(file, point);
+  }
+  const point = clipboardMenu?.matches(':popover-open') ? pastePoint : undefined;
+  if (pasteSelectedImage(point)) {
+    event.preventDefault();
+    if (point) clipboardMenu.hidePopover();
+  }
+});
+
+workspace.addEventListener('contextmenu', event => {
+  if (!clipboardMenu || textDraft || activeStroke || pan || imageResize ||
+      event.target.closest?.('input, textarea, [contenteditable]')) return;
+  event.preventDefault();
+  const bounds = page.getBoundingClientRect();
+  pastePoint = { x: viewLeft + event.clientX - bounds.left, y: viewTop + event.clientY - bounds.top };
+  selectedImage = notebookImageAt(event.clientX, event.clientY) ?? selectedImage;
+  updateImageSelection();
+  menuCopy.disabled = !selectedImage;
+  if (!clipboardMenu.matches(':popover-open')) clipboardMenu.showPopover();
+  clipboardMenu.style.left = Math.max(8, Math.min(event.clientX, window.innerWidth - clipboardMenu.offsetWidth - 8)) + 'px';
+  clipboardMenu.style.top = Math.max(8, Math.min(event.clientY, window.innerHeight - clipboardMenu.offsetHeight - 8)) + 'px';
+  (menuCopy.disabled ? menuPaste : menuCopy).focus();
+});
+menuCopy?.addEventListener('click', () => {
+  copySelectedImage();
+  clipboardMenu.hidePopover();
+});
+menuPaste?.addEventListener('click', async () => {
+  const point = pastePoint;
+  const originalPage = strokes;
+  clipboardMenu.hidePopover();
+  try {
+    const entries = await navigator.clipboard.read();
+    const entry = entries.find(item => item.types.some(type => ['image/png', 'image/jpeg', 'image/webp'].includes(type)));
+    if (entry) {
+      const type = entry.types.find(type => ['image/png', 'image/jpeg', 'image/webp'].includes(type));
+      const file = await entry.getType(type);
+      if (strokes === originalPage && !workspace.closest?.('[hidden], [inert]')) await importImage(file, point);
+      return;
+    }
+  } catch {
+    // Clipboard read access can require a browser prompt. Native paste still works.
+  }
+  if (strokes === originalPage && !workspace.closest?.('[hidden], [inert]') && !pasteSelectedImage(point)) {
+    importStatus.textContent = 'Press Ctrl+V to paste an image from the clipboard.';
+  }
+});
 document.querySelector('#image-delete').addEventListener('click', deleteSelectedImage);
 
 function notebookImageAt(clientX, clientY) {
@@ -710,10 +789,6 @@ document.addEventListener('keydown', event => {
   const key = event.key.toLowerCase();
   if (event.ctrlKey && !event.shiftKey) {
     if (key === 'c' && !document.getSelection?.()?.toString() && copySelectedImage()) {
-      event.preventDefault();
-      return;
-    }
-    if (key === 'v' && pasteSelectedImage()) {
       event.preventDefault();
       return;
     }

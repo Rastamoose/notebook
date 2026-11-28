@@ -452,6 +452,21 @@
       border-radius: 12px;
       background: var(--mist);
     }
+    #clipboard-menu {
+      position: fixed;
+      inset: auto;
+      margin: 0;
+      padding: 4px;
+      border: 0;
+      border-radius: 12px;
+      color: inherit;
+      background: var(--floating-control);
+    }
+    #clipboard-menu button {
+      width: 100%;
+      justify-items: start;
+      padding-inline: 12px;
+    }
     #image-actions[hidden], #image-paste[hidden], #image-send[hidden], #image-status:empty { display: none; }
     #text-edit[hidden], #image-actions.text-selected #image-send { display: none; }
     #text-editor {
@@ -713,6 +728,10 @@
       <svg id="lasso-outline" aria-hidden="true">
         <polyline id="lasso-line"/><rect id="lasso-box" visibility="hidden"/>
       </svg>
+      <div id="clipboard-menu" popover role="group" aria-label="Clipboard">
+        <button id="clipboard-copy" type="button">Copy</button>
+        <button id="clipboard-paste" type="button">Paste</button>
+      </div>
       <form id="text-editor" hidden>
         <textarea id="text-content" rows="4" maxlength="4000" required aria-label="Notebook text" placeholder="Type here"></textarea>
         <div>

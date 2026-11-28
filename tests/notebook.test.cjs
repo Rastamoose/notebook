@@ -118,6 +118,11 @@ function openNotebook(storage = new Map(), locks, profileId = 'teacher') {
     remove,
     imageFile,
     importStatus,
+    async pasteClipboard(files = []) {
+      let prevented = false;
+      await listeners.get('paste')({ clipboardData: { files }, preventDefault() { prevented = true; } });
+      return prevented;
+    },
     editText,
     textEditor,
     typeText(value) { textInput.value = value; textEditor.submit({ preventDefault() {} }); },
@@ -158,6 +163,18 @@ test('imported raster images use the same selection, undo and storage as snippet
   await notebook.imageFile.change();
   assert.match(notebook.importStatus.textContent, /PNG/);
   assert.equal(openNotebook(storage).ink.length, 1);
+});
+
+test('clipboard paste imports an external image instead of duplicating a Binder copy', async () => {
+  const storage = new Map();
+  const notebook = openNotebook(storage);
+  await notebook.place('data:image/jpeg;base64,abc=', 'ROOM:1', 30, 45, 100, 50);
+  assert.equal(notebook.key('c', { ctrlKey: true }), true);
+  assert.equal(await notebook.pasteClipboard([{ type: 'image/png', size: 200 }]), true);
+  assert.deepEqual(notebook.ink, [['image', 20, 25, 100, 50], ['image', 150, 125, 100, 50]]);
+  notebook.undo.click();
+  assert.equal(await notebook.pasteClipboard(), true);
+  assert.equal(openNotebook(storage).ink.length, 2);
 });
 
 test('demo profiles keep separate pages and Teacher keeps the original page', () => {
