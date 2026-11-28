@@ -394,3 +394,34 @@ test('turning the page preserves the shared preview until the student shares aga
   await panel.finishFeedback();
   assert.equal(panel.requests.at(-1)[1].preview, 'data:image/jpeg;base64,different');
 });
+
+test('leaving clears the student session and tray and allows joining again', async () => {
+  const sessions = new Map();
+  const panel = openClassPanel('student', undefined, sessions);
+  panel.element('#class-code').value = 'A1B2C3';
+  const join = () => panel.element('#class-form').submit({ preventDefault() {} });
+  await join();
+  panel.receive([{ number: 1, image: 'first' }, { number: 2, image: 'second' }]);
+  await panel.finishFeedback();
+  assert.equal(panel.element('#teacher-tray').hidden, false);
+  assert.equal(panel.element('#class-leave').hidden, false);
+  const tray = panel.element('#tray-previews');
+  await tray.click({ target: tray.children[0], detail: 0 });
+  assert.equal(tray.children.length, 1);
+  await panel.element('#class-leave').click();
+  assert.equal(panel.requests.at(-1)[0], '/api/classes/leave');
+  assert.equal(sessions.size, 0);
+  assert.equal(panel.element('#teacher-tray').hidden, true);
+  assert.equal(panel.element('#tray-previews').children.length, 0);
+  assert.equal(panel.element('#class-actions').hidden, false);
+  const requestCount = panel.requests.length;
+  await panel.finishFeedback();
+  assert.equal(panel.requests.length, requestCount);
+  await join();
+  assert.equal(panel.element('#class-leave').hidden, false);
+  panel.changePlacement(false);
+  await panel.finishFeedback();
+  assert.deepEqual(tray.children.map(button => button.children[0].src), ['first', 'second']);
+  panel.changePlacement(true);
+  assert.deepEqual(tray.children.map(button => button.children[0].src), ['second']);
+});

@@ -57,7 +57,8 @@ class ClassroomHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlsplit(self.path).path
-        page_paths = ('/api/classes/preview', '/api/classes/students', '/api/classes/snippets', '/api/classes/end')
+        page_paths = ('/api/classes/preview', '/api/classes/students', '/api/classes/snippets',
+                      '/api/classes/end', '/api/classes/leave')
         if path not in ('/api/classes', '/api/classes/join', *page_paths):
             self.send_json(404, error='Unknown classroom action.')
             return
@@ -102,15 +103,16 @@ class ClassroomHandler(BaseHTTPRequestHandler):
                 while code in self.server.rooms:
                     code = secrets.token_hex(3).upper()
                 self.server.rooms[code] = {'id': secrets.token_hex(16), 'started': time(), 'members': {}, 'snippets': [], 'view': None,
-                                           'viewVersion': 0, 'teacherSeen': None}
+                                           'viewVersion': 0, 'teacherSeen': None, 'nextNumber': 0}
             room = self.server.rooms.get(code)
             if room is not None:
                 member = secrets.token_urlsafe(24)
                 members = room['members']
                 members[member] = {
-                    'role': role, 'number': len(members), 'preview': None, 'seen': monotonic(),
+                    'role': role, 'number': room['nextNumber'], 'preview': None, 'seen': monotonic(),
                     'name': name.strip() if not starting else '', 'editVersion': 0, 'lastEdit': None,
                 }
+                room['nextNumber'] += 1
 
         if room is None:
             self.send_json(404, error='Class not found. Check the code with your teacher.')
@@ -160,14 +162,20 @@ class ClassroomHandler(BaseHTTPRequestHandler):
             return
         uploading = path == '/api/classes/preview'
         sending = path == '/api/classes/snippets'
-        role = 'student' if uploading else 'teacher'
+        leaving = path == '/api/classes/leave'
+        role = 'student' if uploading or leaving else 'teacher'
         status, result = 403, {'error': 'This classroom action is unavailable to you.'}
         with self.server.room_lock:
             room = self.server.rooms.get(code)
             member = room and room['members'].get(token)
             if member and member['role'] == role:
                 now = monotonic()
-                if uploading:
+                if leaving:
+                    del room['members'][token]
+                    if room['view'] == member['number']:
+                        room['view'] = 'overview'
+                    status, result = 200, {}
+                elif uploading:
                     preview = data.get('preview')
                     after = data.get('after', 0)
                     edit_version = data.get('editVersion', 0)

@@ -13,6 +13,7 @@ const classRole = document.querySelector('#class-role');
 const classRoomCode = document.querySelector('#class-room-code');
 const classCopy = document.querySelector('#class-copy');
 const classSharePage = document.querySelector('#class-share-page');
+const classLeave = document.querySelector('#class-leave');
 const classEnd = document.querySelector('#class-end');
 const classStudents = document.querySelector('#class-students');
 const studentOverview = document.querySelector('#student-overview');
@@ -51,7 +52,7 @@ let copyFeedback;
 let imageFeedback;
 let classSession;
 let previewTimer;
-let publishing = false;
+let publishingSession;
 let lastPreview;
 let joinPreview;
 let sharedPage;
@@ -114,7 +115,7 @@ function activateClass(session) {
   classActions.hidden = true;
   classResult.hidden = false;
   classCopy.hidden = !teacher;
-  classSharePage.hidden = teacher;
+  classSharePage.hidden = classLeave.hidden = teacher;
   classEnd.hidden = !teacher;
   classStudents.hidden = !teacher;
   studentOverview.hidden = !teacher;
@@ -210,14 +211,47 @@ function queuePreview(delay = 180) {
   previewTimer = setTimeout(publishPreview, delay);
 }
 
+function leaveStudentSession(message) {
+  clearTimeout(previewTimer);
+  previewTimer = undefined;
+  classSession = sharedPage = joinPreview = lastPreview = lastCanvasInput = undefined;
+  try { sessionStorage.removeItem(classSessionKey); } catch {}
+  editVersion = lastSnippet = trayIndex = 0;
+  previewDirty = true;
+  pendingSnippets.length = 0;
+  snippetDrag = undefined;
+  snippetGhost.hidden = true;
+  showSnippetTray();
+  teacherTray.hidden = classResult.hidden = classSharePage.hidden = classLeave.hidden = true;
+  classActions.hidden = false;
+  classForm.hidden = true;
+  classJoinOption.setAttribute('aria-expanded', 'false');
+  delete classButton.dataset.role;
+  delete classButton.dataset.viewing;
+  classButton.setAttribute('aria-label', 'Class');
+  classButton.title = 'Class';
+  classStatus.textContent = message;
+}
+
+classLeave.addEventListener('click', () => {
+  if (classSession?.role !== 'student') return;
+  const session = classSession;
+  leaveStudentSession('Left class.');
+  classJoinOption.focus();
+  return classRequest('/api/classes/leave', session, true).catch(() => {
+    // The old roster entry also expires when preview updates stop.
+  });
+});
+
 async function publishPreview() {
   previewTimer = undefined;
   if (classSession?.role !== 'student') return;
-  if (publishing) {
+  if (publishingSession === classSession) {
     queuePreview(500);
     return;
   }
-  publishing = true;
+  const session = classSession;
+  publishingSession = session;
   try {
     const visible = isSharedPageVisible() && sharedCanvas.width && sharedCanvas.height;
     const queuedPreview = joinPreview;
@@ -228,6 +262,7 @@ async function publishPreview() {
     if (editVersion) data.editVersion = editVersion;
     if (lastCanvasInput !== undefined) data.activityAge = Math.max(0, Date.now() - lastCanvasInput);
     const { snippets, viewing } = await classRequest('/api/classes/preview', data);
+    if (classSession !== session) return;
     if (data.editVersion) rememberClass();
     showStudentViewing(viewing ?? 'joined');
     if (queuedPreview === joinPreview) joinPreview = undefined;
@@ -235,23 +270,17 @@ async function publishPreview() {
     receiveSnippets(snippets);
     previewStatus.textContent = '';
   } catch (error) {
+    if (classSession !== session) return;
     if (error.status === 403) {
-      delete classButton.dataset.viewing;
-      classButton.setAttribute('aria-label', 'Class ended');
-      classButton.title = 'Class ended';
-      classRole.textContent = 'This class has ended. Refresh the notebook to join another.';
-      teacherTray.hidden = true;
-      classSharePage.hidden = true;
-      classSession = undefined;
-      try { sessionStorage.removeItem(classSessionKey); } catch {}
+      leaveStudentSession('This class has ended.');
       return;
     }
     previewDirty = true;
     previewStatus.textContent = 'Page preview unavailable. Retrying…';
     queuePreview(1500);
   } finally {
-    publishing = false;
-    if (!previewTimer) queuePreview(1200);
+    if (publishingSession === session) publishingSession = undefined;
+    if (classSession === session && !previewTimer) queuePreview(1200);
   }
 }
 
@@ -313,8 +342,10 @@ function receiveSnippets(snippets) {
   if (!snippets?.length) return;
   lastSnippet = snippets.at(-1).number;
   pendingSnippets.push(...snippets.filter(snippet =>
-    classSession.role === 'teacher' || (!notebookHasSnippet(snippetKey(snippet)) &&
-      !(typeof hasSavedSnippet === 'function' && hasSavedSnippet(snippetKey(snippet))))));
+    !pendingSnippets.some(item => item.number === snippet.number) &&
+    (classSession.role === 'teacher' || (!notebookHasSnippet(snippetKey(snippet)) &&
+      !(typeof hasSavedSnippet === 'function' && hasSavedSnippet(snippetKey(snippet)))))));
+  pendingSnippets.sort((first, second) => first.number - second.number);
   showSnippetTray();
 }
 
@@ -379,12 +410,13 @@ async function placeTraySnippet(x, y, snippet = pendingSnippets[trayIndex]) {
   try {
     const session = classSession;
     await placeNotebookSnippet(snippet.image, snippetKey(snippet), x, y, snippet.width, snippet.height, placed => {
-      if (session !== classSession) return;
+      if (classSession?.role !== 'student' || classSession.code !== session.code) return;
       if (placed) {
-        const index = pendingSnippets.indexOf(snippet);
+        const index = pendingSnippets.findIndex(item => item.number === snippet.number);
         if (index !== -1) pendingSnippets.splice(index, 1);
         trayIndex = Math.max(0, Math.min(index, pendingSnippets.length - 1));
       } else {
+        if (pendingSnippets.some(item => item.number === snippet.number)) return;
         const next = pendingSnippets.findIndex(item => item.number > snippet.number);
         trayIndex = next === -1 ? pendingSnippets.length : next;
         pendingSnippets.splice(trayIndex, 0, snippet);

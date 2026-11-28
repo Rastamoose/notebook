@@ -63,6 +63,20 @@ class ClassroomTest(unittest.TestCase):
         self.assertEqual(self.request('POST', '/api/classes/end', {**teacher, 'page': page}), (200, record))
         self.assertEqual(json.loads(path.read_text()), final)
 
+    def test_leaving_removes_only_the_student_and_allows_rejoining(self):
+        _, teacher = self.request('POST', '/api/classes', {})
+        _, first = self.request('POST', '/api/classes/join', {'code': teacher['code']})
+        _, second = self.request('POST', '/api/classes/join', {'code': teacher['code']})
+        self.assertEqual(self.request('POST', '/api/classes/leave', teacher)[0], 403)
+        self.assertEqual(self.request('POST', '/api/classes/leave', first)[0], 200)
+        self.assertEqual(self.request('POST', '/api/classes/preview', first)[0], 403)
+        _, roster = self.request('POST', '/api/classes/students', teacher)
+        self.assertEqual([student['number'] for student in roster['students']], [2])
+        self.assertEqual(self.request('POST', '/api/classes/preview', second)[0], 200)
+        self.assertEqual(self.request('POST', '/api/classes/join', {'code': teacher['code']})[0], 200)
+        _, roster = self.request('POST', '/api/classes/students', teacher)
+        self.assertEqual([student['number'] for student in roster['students']], [2, 3])
+
     def test_invalid_and_unknown_codes(self):
         for code, expected in [('???', 400), (23, 400), ('ABCDEF', 404)]:
             with self.subTest(code=code):
