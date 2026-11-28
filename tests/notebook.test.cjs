@@ -35,6 +35,7 @@ function openNotebook(storage = new Map(), locks, profileId = 'teacher') {
   };
   let color;
   let lineWidth;
+  let font;
   const options = [
     { dataset: { tool: 'pen' } }, { dataset: { tool: 'hand' } }, { dataset: { tool: 'text' } },
     { dataset: { color: '#243149' } }, { dataset: { color: '#a53442' } },
@@ -60,6 +61,7 @@ function openNotebook(storage = new Map(), locks, profileId = 'teacher') {
       drawImage: (_, x, y, width, height) => ink.push(['image', x, y, width, height]),
       strokeRect() {},
       roundRect: (...shape) => tabs.push(shape),
+      set font(value) { font = value; },
       measureText: value => ({ width: value.length * 9 }),
       fillText: (value, x, y) => ink.push(['text', value, x, y]),
     }),
@@ -139,6 +141,7 @@ function openNotebook(storage = new Map(), locks, profileId = 'teacher') {
     },
     choose(value) { options.find(option => Object.values(option.dataset).includes(value)).click(); },
     get pen() { return [color, lineWidth]; },
+    get font() { return font; },
     send(type, x, y, properties = {}) {
       listeners.get(type)({
         type, pointerId: 1, pointerType: 'pen', button: 0, clientX: x + 10, clientY: y + 20,
@@ -450,6 +453,24 @@ test('turning a page restores its own ink, placed images and pan', async () => {
   assert.deepEqual(notebook.ink, [['dot', 50, 60]]);
   notebook.openPage('book-one.page-two');
   assert.deepEqual(notebook.ink, [['image', 70, 80, 100, 50]]);
+});
+
+test('resizing a typed block scales its font and line spacing through reload and undo', () => {
+  const storage = new Map();
+  const notebook = openNotebook(storage);
+  notebook.choose('text');
+  notebook.send('pointerdown', 40, 50);
+  notebook.typeText('First\nSecond');
+  assert.equal(notebook.resize.hidden, false);
+  notebook.resize.keydown({ key: 'ArrowRight', preventDefault() {}, stopPropagation() {} });
+  assert.equal(parseFloat(notebook.font), 19.8);
+  assert.deepEqual(notebook.ink.at(-1), ['text', 'Second', 40, 77.5]);
+  assert.equal(parseFloat(openNotebook(storage).font), 19.8);
+  notebook.undo.click();
+  assert.equal(parseFloat(notebook.font), 18);
+  assert.deepEqual(notebook.ink.at(-1), ['text', 'Second', 40, 75]);
+  notebook.redo.click();
+  assert.equal(parseFloat(notebook.font), 19.8);
 });
 
 test('typed blocks save, reopen, and undo edits with the same history as ink', () => {

@@ -18,7 +18,8 @@ const importStatus = document.querySelector('#import-status');
 const textEditor = document.querySelector('#text-editor');
 const textInput = document.querySelector('#text-content');
 const editTextButton = document.querySelector('#text-edit');
-const textFont = '18px system-ui, sans-serif';
+const textFontSize = 18;
+const textFont = size => size + 'px system-ui, sans-serif';
 const textLineHeight = 25;
 let textDraft;
 const legacyPageKey = demoProfile.id === 'teacher' ? 'notebook.page.v1' : 'notebook.page.v1.' + demoProfile.id;
@@ -130,7 +131,8 @@ function loadPage() {
     if (!Array.isArray(images) || !images.every(item =>
       [item?.x, item?.y, item?.width, item?.height].every(Number.isFinite) &&
       item.width > 0 && item.height > 0 &&
-      (typeof item.text === 'string' ? item.text.length <= 4000
+      (typeof item.text === 'string' ? item.text.length <= 4000 &&
+        (item.textScale === undefined || (Number.isFinite(item.textScale) && item.textScale > 0))
         : typeof item.source === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(item.source)))) {
       throw new Error('Invalid saved items');
     }
@@ -154,8 +156,8 @@ function serializePage() {
   return JSON.stringify({
     version: 2, viewLeft, viewTop,
     strokes: strokes.map(({ color, width, points }) => ({ color, width, points })),
-    images: placedImages.map(({ source, key, text, x, y, width, height }) =>
-      ({ source, key, text, x, y, width, height })),
+    images: placedImages.map(({ source, key, text, textScale, x, y, width, height }) =>
+      ({ source, key, text, textScale, x, y, width, height })),
     deletedSnippetKeys: [...deletedSnippetKeys],
   });
 }
@@ -233,13 +235,14 @@ function drawPoint(point, previous, context = ink, left = viewLeft, top = viewTo
   }
 }
 
-function layoutText(text, blockWidth) {
-  ink.font = textFont;
+function layoutText(text, blockWidth, textScale = 1) {
+  ink.font = textFont(textFontSize);
+  const unscaledWidth = blockWidth / textScale + 1e-6;
   const lines = [];
   for (const paragraph of text.split('\n')) {
     let line = '';
     for (const word of paragraph.match(/\S+|\s+/gu) ?? []) {
-      if (ink.measureText(line + word).width <= blockWidth) {
+      if (ink.measureText(line + word).width <= unscaledWidth) {
         line += word;
         continue;
       }
@@ -247,7 +250,7 @@ function layoutText(text, blockWidth) {
       line = '';
       if (!word.trim()) continue;
       for (const character of word) {
-        if (line && ink.measureText(line + character).width > blockWidth) {
+        if (line && ink.measureText(line + character).width > unscaledWidth) {
           lines.push(line);
           line = '';
         }
@@ -256,11 +259,11 @@ function layoutText(text, blockWidth) {
     }
     lines.push(line.trimEnd());
   }
-  return { text, lines, height: lines.length * textLineHeight };
+  return { text, lines, height: lines.length * textLineHeight * textScale };
 }
 
 function restorePlacedItem(item, onLoad) {
-  if (typeof item.text === 'string') return { ...item, ...layoutText(item.text, item.width) };
+  if (typeof item.text === 'string') return { ...item, ...layoutText(item.text, item.width, item.textScale) };
   const image = new Image();
   image.addEventListener('load', onLoad, { once: true });
   image.src = item.source;
@@ -291,7 +294,7 @@ textEditor?.addEventListener('submit', event => {
   const text = textInput.value.trimEnd();
   closeTextEditor();
   if (item?.text === text) return;
-  const content = layoutText(text, blockWidth);
+  const content = layoutText(text, blockWidth, item?.textScale);
   if (!item) {
     insertNotebookImage({ x, y, width: blockWidth, ...content });
     return;
@@ -317,11 +320,12 @@ function paintNotebook(context, left, top, regionWidth, regionHeight, showTabs =
   context.lineCap = 'round';
   for (const item of pageImages) {
     if (item.text !== undefined) {
-      context.font = textFont;
+      const scale = item.textScale ?? 1;
+      context.font = textFont(textFontSize * scale);
       context.fillStyle = '#243149';
       context.textBaseline = 'top';
       item.lines.forEach((line, index) =>
-        context.fillText(line, item.x - left, item.y - top + index * textLineHeight));
+        context.fillText(line, item.x - left, item.y - top + index * textLineHeight * scale));
     } else if (item.image.complete && item.image.naturalWidth) {
       const x = item.x - left;
       const y = item.y - top;
@@ -370,7 +374,7 @@ function updateImageSelection() {
   const visible = right > 0 && bottom > 0 && left < width && top < height;
   imageActions.hidden = !visible;
   const textSelected = selectedImage.text !== undefined;
-  resizeHandle.hidden = textSelected || (!visible && !imageResize);
+  resizeHandle.hidden = !visible && !imageResize;
   if (editTextButton) editTextButton.hidden = !textSelected;
   imageActions.classList?.toggle('text-selected', textSelected);
   if (!visible) return;
@@ -426,8 +430,8 @@ function insertNotebookImage(item, onPlacement) {
 
 function copySelectedImage() {
   if (textDraft || !selectedImage || activeStroke || pan || imageResize) return false;
-  const { source, image, text, lines, width, height } = selectedImage;
-  copiedImage = { source, image, text, lines, width, height };
+  const { source, image, text, lines, textScale, width, height } = selectedImage;
+  copiedImage = { source, image, text, lines, textScale, width, height };
   if (text !== undefined && navigator.clipboard?.writeText) {
     void navigator.clipboard.writeText(text).catch(() => {});
   } else if (image?.naturalWidth && navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
@@ -546,37 +550,50 @@ function notebookImageAt(clientX, clientY) {
 }
 
 resizeHandle.addEventListener('pointerdown', event => {
-  if (event.button !== 0 || imageResize || !selectedImage) return;
+  if (textDraft || event.button !== 0 || imageResize || !selectedImage) return;
   resizeHandle.setPointerCapture(event.pointerId);
   imageResize = {
     id: event.pointerId, startX: event.clientX, startY: event.clientY,
-    width: selectedImage.width, height: selectedImage.height, item: selectedImage,
+    before: itemSize(selectedImage), item: selectedImage,
   };
 });
 
-function resizeSnippet(event) {
-  const { startX, startY, width, height, item } = imageResize;
-  const delta = ((event.clientX - startX) * width + (event.clientY - startY) * height) / (width ** 2 + height ** 2);
-  resizeImage(item, width, height, 1 + delta);
+function itemSize({ width, height, textScale }) {
+  return { width, height, textScale };
 }
 
-function resizeImage(item, width, height, ratio) {
-  const scale = Math.min(1200 / Math.max(width, height), Math.max(40 / Math.max(width, height), ratio));
+function resizeSnippet(event) {
+  const { startX, startY, before, item } = imageResize;
+  const { width, height } = before;
+  const delta = ((event.clientX - startX) * width + (event.clientY - startY) * height) / (width ** 2 + height ** 2);
+  resizeImage(item, before, 1 + delta);
+}
+
+function resizeImage(item, { width, height, textScale }, ratio) {
+  let scale;
+  if (item.text !== undefined) {
+    const fontSize = textFontSize * (textScale ?? 1);
+    scale = Math.min(96 / fontSize, Math.max(8 / fontSize, ratio));
+    item.textScale = scale === 1 ? textScale : (textScale ?? 1) * scale;
+  } else {
+    const longest = Math.max(width, height);
+    scale = Math.min(1200 / longest, Math.max(40 / longest, ratio));
+  }
   item.width = width * scale;
   item.height = height * scale;
   redraw();
 }
 
 resizeHandle.addEventListener('keydown', event => {
-  if (!selectedImage || imageResize) return;
+  if (textDraft || !selectedImage || imageResize) return;
   const ratio = { ArrowRight: 1.1, ArrowDown: 1.1, ArrowLeft: 0.9, ArrowUp: 0.9 }[event.key];
   if (!ratio) return;
   event.preventDefault();
   event.stopPropagation();
   const item = selectedImage;
-  const { width, height } = item;
-  resizeImage(item, width, height, ratio);
-  recordImageChange(item, { width, height }, { width: item.width, height: item.height });
+  const before = itemSize(item);
+  resizeImage(item, before, ratio);
+  recordImageChange(item, before, itemSize(item));
 });
 
 resizeHandle.addEventListener('pointermove', event => {
@@ -584,16 +601,15 @@ resizeHandle.addEventListener('pointermove', event => {
 });
 resizeHandle.addEventListener('pointerup', event => {
   if (event.pointerId !== imageResize?.id) return;
-  const { item, width, height } = imageResize;
+  const { item, before } = imageResize;
   resizeSnippet(event);
   imageResize = undefined;
-  recordImageChange(item, { width, height }, { width: item.width, height: item.height });
+  recordImageChange(item, before, itemSize(item));
 });
 for (const name of ['pointercancel', 'lostpointercapture']) {
   resizeHandle.addEventListener(name, event => {
     if (event.pointerId !== imageResize?.id) return;
-    imageResize.item.width = imageResize.width;
-    imageResize.item.height = imageResize.height;
+    Object.assign(imageResize.item, imageResize.before);
     imageResize = undefined;
     redraw();
   });
