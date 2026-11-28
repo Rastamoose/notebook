@@ -4,9 +4,9 @@ Run `python3 classroom_server.py` from this directory and open
 [http://localhost:8000](http://localhost:8000). Binder opens directly into
 **My notebook**. Use **Notebooks** to open the shelf, create a book, or edit a
 title on its cover. The bottom pager turns pages or adds a blank page. Tap the page count
-or the upper-left **Pages** icon to open the thumbnail rail and add a divider.
+or the upper-left **Pages** icon to open the thumbnail rail.
 
-Use **Try class demo** on the shelf to show the profile switcher. Teacher and
+Use **Profiles** at the bottom left or **Try class demo** on the shelf. Teacher and
 Student 1–3 have separate saved books in the browser. The Teacher profile
 includes the original notebook.
 

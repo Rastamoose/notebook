@@ -1,6 +1,6 @@
 # Live notebook stage demo
 
-Suggested running time is two minutes. Put the teacher and one student side by side and keep the second student ready in another window. Open Teacher, Student 1 and Student 2 in separate tabs or windows using the top-left demo switcher. Each has its own notebook. Before presenting, run the sequence on the actual display and pen tablet.
+Suggested running time is two minutes. Put the teacher and one student side by side and keep the second student ready in another window. Open Teacher, Student 1 and Student 2 in separate tabs or windows using the bottom-left profile switcher. Each has its own notebook. Before presenting, run the sequence on the actual display and pen tablet.
 
 1. Start with a blank notebook. The teacher opens the class circle, creates a session and copies the code. Both students join. Show the count reach two.
 2. Write “Solve 3x + 5 = 20”. Choose Lasso from the top writing toolbar, circle the question and tap “Send to class”. Show the same handwritten question arriving in both lower-left trays.

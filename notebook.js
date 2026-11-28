@@ -865,12 +865,6 @@ function renderPages() {
   const scroll = pageRail.scrollTop;
   pageList.replaceChildren(...openBook.pages.map((entry, position) => {
     const item = document.createElement('li');
-    if (entry.divider) {
-      const heading = document.createElement('p');
-      heading.className = 'page-divider';
-      heading.textContent = entry.divider;
-      item.append(heading);
-    }
     const button = control(String(position + 1), () => visitPage(openBook, entry.id));
     button.setAttribute('aria-label', 'Page ' + (position + 1));
     if (position === index) button.setAttribute('aria-current', 'page');
@@ -912,21 +906,6 @@ if (editor) {
     const id = newPageId();
     return visitPage({ id, title: 'New notebook', color: coverColors[books.length % coverColors.length],
       lastPage: id, pages: [{ id }] });
-  });
-  const dividerForm = document.querySelector('#divider-form');
-  dividerForm.addEventListener('submit', event => {
-    event.preventDefault();
-    const input = dividerForm.elements.namedItem('divider');
-    const divider = input.value.trim();
-    if (!divider) return;
-    return navigate(async () => {
-      const next = { ...openBook, pages: openBook.pages.map(entry =>
-        entry.id === openBook.lastPage ? { ...entry, divider } : entry) };
-      if (!(await saveBooks(books.map(book => book.id === next.id ? next : book)))) return;
-      openBook = next;
-      input.value = '';
-      renderPages();
-    });
   });
   document.querySelector('#back-to-books').addEventListener('click', () => navigate(async () => {
     if (!(await leavePage())) return;
