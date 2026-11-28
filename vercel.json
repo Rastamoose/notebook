@@ -3,11 +3,11 @@
   "rewrites": [
     {
       "source": "/api/classes",
-      "destination": "https://washington-joke-inspection-supply.trycloudflare.com/api/classes"
+      "destination": "https://mesa-normal-production-prospective.trycloudflare.com/api/classes"
     },
     {
       "source": "/api/classes/:path*",
-      "destination": "https://washington-joke-inspection-supply.trycloudflare.com/api/classes/:path*"
+      "destination": "https://mesa-normal-production-prospective.trycloudflare.com/api/classes/:path*"
     }
   ]
 }
