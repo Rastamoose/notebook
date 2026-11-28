@@ -57,10 +57,28 @@ See the [classroom walkthrough](CLASSROOM-DRAFT.md) for interaction details.
 - [x] Add a local demo switcher for Teacher and Student 1–3, with separate saved notebook pages and per-tab class resume.
 - [x] Place Lasso in the top writing toolbar alongside Pen and Hand. After the teacher circles ink, show “Send to class” beside the selection.
 - [x] Offer Freehand and Rectangle from the Lasso control. Rectangle keeps rounded corners. Export a crisp snippet at the selection’s original page size and let students move it with Hand.
-- [x] Give placed snippets a light border and shade the selected frame. Keep the small round resize handle and Copy, Paste and Delete actions.
+- [x] Give placed snippets a light border and mark the selected frame with four black edge tabs. Keep the small round resize handle and Copy, Paste and Delete actions.
 - [x] Undo and redo snippet placement, move, resize, paste and delete in the same history as ink.
 - [x] Show side-by-side previews in a bounded student tray and a read-only tray for the teacher’s sent snippets.
 - [x] Import images and share a selected image with the class. Use one selection style for images and snippets.
 - [ ] Rehearse this sequence in order: create a class and join two students; send a handwritten question to both; have A place, resize and answer it while B leaves it in the tray; inspect A’s working and send a hint; end class and reopen A’s saved answer. Check the teacher’s final board and both sent snippets backstage. The [stage script](DEMO.md) includes the example question.
 - [x] Apply the [notebook styling guide](STYLE.md) and review the detached class circle, individual pop-outs and top toolbar at full and split-screen widths.
   - Reviewed the Class menu at 1280 px and the Lasso controls and delivered-snippet tray at 640 px in Firefox. Recheck with the sidebar on the presentation display.
+
+- [x] Update the [teacher sidebar rules](CLASSROOM-DRAFT.md#teacher-sidebar) to use seven seconds of canvas inactivity, hover highlighting, and explicit orange, red and eye indicators for teacher viewing.
+
+## Public website and notebook entry
+
+- [ ] Use **Notebook** as the working name. Home is the notebook shelf. Show named covers, “New notebook” and the secondary “Try class demo” action. Start with one usable book called “My notebook”. Put its editable title on its cover. Give each book a solid cover colour and a narrow spine. Omit taglines and introductory copy.
+- [ ] Opening a cover takes the visitor to the last page used in that book, with the pen ready. A small “Notebooks” control returns to the shelf. Keep the same shelf and page controls for teachers and students.
+- [ ] Keep class creation and joining in the existing class circle. Keep the role switcher accessible for the pitch through an explicit demo entry. A normal visitor can write before making any class choice.
+- [ ] Serve the home, editor and classroom API together from one public HTTPS origin. Verify from a fresh browser that the submitted link opens, drawing survives leaving and returning, and a second device can join a class and receive a snippet. Verify the teacher session record separately before promising session history. Live rooms currently reset on server restart.
+
+## Books and pages
+
+- [ ] Give each notebook its own ordered pages. A new book opens at page 1. Keep a quiet page control at the bottom edge: previous, “3 / 8”, next. On the last page, replace next with “+ Page” to append a blank sheet. Save the current page before turning.
+- [ ] Open each notebook with its PDF-viewer-style left thumbnail rail collapsed. The top-left sidebar icon toggles it. Tapping the page count opens the same rail. Scroll thumbnails independently of the writing surface. Show actual handwriting and placed snippets, a page number beneath each thumbnail, and a blue outline around the current page. Selecting a thumbnail jumps to that page and leaves the rail open until dismissed.
+- [ ] Let the writer add a named divider before a page. Show it inline in the rail. Page numbers continue across dividers, and the arrows turn straight across them. A new notebook starts with page 1 and no sections. Use arrows for the first version and keep the existing canvas pan gesture.
+- [ ] Store books and pages under stable IDs within each existing profile. Keep ink, placed images and pan position with their page. Remember the last-open page per book. Bring existing single-page work into page 1 of the starter notebook, preserving the original until the new copy saves successfully.
+- [ ] Joining a class shares the page open at join time. Proposed privacy default: turning to another page leaves the shared page pinned until the student explicitly shares a different one. Keep the class dropbox attached to the session.
+- [ ] Demo check: rename the starter book “Maths”, write on page 1, add page 2 and place a question there. Open another book, then return to Maths and land on page 2. Jump back to page 1 by its thumbnail. Reload and verify both books and their distinct pages survive.

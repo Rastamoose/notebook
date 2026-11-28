@@ -117,6 +117,8 @@ class ClassroomTest(unittest.TestCase):
             roster = self.request('POST', '/api/classes/students', teacher)[1]['students']
             self.assertEqual(roster[0]['name'], 'Amira')
             self.assertEqual([item['recentEdit'] for item in roster], [True, False])
+            clock.return_value = 107
+            self.assertFalse(self.request('POST', '/api/classes/students', teacher)[1]['students'][0]['recentEdit'])
             clock.return_value = 116
             self.assertEqual((view_payload(first), view_payload(second)), ('joined', 'joined'))
             clock.return_value = 131

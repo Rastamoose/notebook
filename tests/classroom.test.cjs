@@ -33,6 +33,7 @@ function openClassPanel(role, clipboard, sessions = new Map()) {
     scrollIntoView() {},
     cloneNode() { return element(); },
     append(...children) { this.children.push(...children); },
+    get firstElementChild() { return this.children[0]; },
     replaceChildren(...children) { this.children = children; },
   });
   const document = {
@@ -298,7 +299,7 @@ test('the teacher receives the live count and sees the student preview', async (
   await panel.finishFeedback();
   assert.equal(panel.element('#class-students').textContent, 'Students (1)');
   const list = panel.element('#student-list');
-  assert.equal(list.children[0].children[0].children.length, 1);
+  assert.equal(list.children[0].children[0].children[1].hidden, true);
   panel.element('#class-students').click();
   assert.equal(list.children[0].children[0].children[1].src, 'data:image/jpeg;base64,page');
   list.children[0].children[0].click();
@@ -338,7 +339,7 @@ test('the teacher can send the selected image using its current displayed size',
   assert.equal(student.requests.length, 1);
 });
 
-test('the student indicator follows the teacher and only notebook edits mark activity', async () => {
+test('the student indicator follows the teacher and canvas movement marks activity', async () => {
   const panel = openClassPanel('student');
   await panel.element('#class-form').submit({ preventDefault() {} });
   panel.setViewing('overview');
@@ -348,8 +349,29 @@ test('the student indicator follows the teacher and only notebook edits mark act
   await panel.finishFeedback();
   assert.equal(panel.requests.at(-1)[1].editVersion, undefined);
   panel.setViewing('direct');
-  panel.element('canvas')['notebook-edit']();
+  panel.element('canvas').pointermove();
   await panel.finishFeedback();
   assert.equal(panel.requests.at(-1)[1].editVersion, 1);
   assert.equal(panel.element('#class-role').textContent, 'Teacher is viewing your page');
+});
+
+test('hover reports direct viewing without pinning or losing it on refresh', async () => {
+  const panel = openClassPanel('teacher');
+  await panel.element('#class-start').click();
+  await panel.finishFeedback();
+  panel.element('#class-students').click();
+  const list = panel.element('#student-list');
+  const button = list.children[0].firstElementChild;
+  list.pointermove({ pointerType: 'mouse', target: { closest: () => button } });
+  assert.equal(button.dataset.hovered, 'true');
+  await panel.finishFeedback();
+  assert.equal(panel.requests.at(-1)[1].view, 1);
+  panel.setImage('data:image/jpeg;base64,updated');
+  await panel.finishFeedback();
+  assert.equal(list.children[0].firstElementChild.dataset.hovered, 'true');
+  assert.equal(list.children[0].firstElementChild, button);
+  assert.equal(panel.element('#student-focus').hidden, true);
+  list.pointerleave();
+  await panel.finishFeedback();
+  assert.equal(panel.requests.at(-1)[1].view, 'overview');
 });

@@ -54,8 +54,13 @@ let lastPreview;
 let lastRoster;
 let studentsNow = [];
 let teacherView = null;
+let hoveredStudent = null;
 let viewVersion = 0;
+let rosterTimer;
+let rosterInFlight = false;
 let editVersion = 0;
+let lastCanvasInput;
+const studentTiles = new Map();
 let previewDirty = true;
 let lastSnippet = 0;
 const pendingSnippets = [];
@@ -118,7 +123,7 @@ function activateClass(session) {
   classButton.title = label;
   if (classPanel.matches(':popover-open')) (teacher ? classCopy : classRoomCode).focus();
   classStatus.textContent = '';
-  if (teacher) setTimeout(refreshStudents, 0);
+  if (teacher) queueStudentRefresh(0);
   else queuePreview();
 }
 
@@ -168,8 +173,7 @@ async function enterClass(path, data) {
 }
 
 function queuePreview(delay = 180) {
-  if (classSession?.role !== 'student') return;
-  clearTimeout(previewTimer);
+  if (classSession?.role !== 'student' || previewTimer) return;
   previewTimer = setTimeout(publishPreview, delay);
 }
 
@@ -186,12 +190,23 @@ async function publishPreview() {
     const data = { ...classSession, after: lastSnippet };
     if (image !== lastPreview) data.preview = image;
     if (editVersion) data.editVersion = editVersion;
+    if (lastCanvasInput !== undefined) data.activityAge = Math.max(0, Date.now() - lastCanvasInput);
     const { snippets, viewing } = await classRequest('/api/classes/preview', data);
+    if (data.editVersion) rememberClass();
     showStudentViewing(viewing ?? 'joined');
     lastPreview = image;
     receiveSnippets(snippets);
     previewStatus.textContent = '';
-  } catch {
+  } catch (error) {
+    if (error.status === 403) {
+      delete classButton.dataset.viewing;
+      classButton.setAttribute('aria-label', 'Class ended');
+      classButton.title = 'Class ended';
+      classRole.textContent = 'This class has ended. Refresh the notebook to join another.';
+      teacherTray.hidden = true;
+      classSession = undefined;
+      return;
+    }
     previewDirty = true;
     previewStatus.textContent = 'Page preview unavailable. Retrying…';
     queuePreview(1500);
@@ -531,6 +546,11 @@ function showStudents(students) {
   if (lastRoster === roster) return;
   lastRoster = roster;
   studentsNow = students;
+  if (hoveredStudent !== null && !students.some(student => student.number === hoveredStudent)) {
+    hoveredStudent = null;
+    viewVersion++;
+    rememberClass();
+  }
   if (typeof teacherView === 'number' && !students.some(student => student.number === teacherView)) {
     setTeacherView('overview');
     return;
@@ -541,8 +561,8 @@ function showStudents(students) {
 function showStudentViewing(viewing) {
   classButton.dataset.viewing = viewing;
   const message = viewing === 'direct' ? 'Teacher is viewing your page'
-    : viewing === 'overview' ? 'Teacher has class overview open' : 'You joined the class.';
-  const label = viewing === 'joined' ? 'Class · joined' : message;
+    : viewing === 'overview' ? 'Class overview open' : 'Class panel closed';
+  const label = message;
   classRole.textContent = message;
   classButton.setAttribute('aria-label', label);
   classButton.title = label;
@@ -551,9 +571,11 @@ function showStudentViewing(viewing) {
 function setTeacherView(view) {
   if (view === teacherView) return;
   teacherView = view;
+  hoveredStudent = null;
   viewVersion++;
   rememberClass();
   renderStudents();
+  queueStudentRefresh(0);
 }
 
 function renderStudents() {
@@ -572,66 +594,86 @@ function renderStudents() {
     if (focused.preview) studentFocusImage.src = focused.preview;
   }
   const activeStudent = document.activeElement?.dataset.student;
-  studentList.replaceChildren(...studentsNow.map(student => {
-    const item = document.createElement('li');
-    const button = document.createElement('button');
-    const name = student.name || `Student ${student.number}`;
-    const activity = student.recentEdit ? 'Recent edit' : 'No recent edit';
-    button.type = 'button';
-    button.dataset.student = String(student.number);
-    button.setAttribute('aria-label', `${name} · ${activity}`);
-    button.setAttribute('aria-pressed', String(teacherView === student.number));
-    button.title = `${name} · ${activity}`;
-    button.addEventListener('click', () => setTeacherView(student.number));
-    const caption = document.createElement('span');
-    caption.className = 'student-label';
-    const icon = document.createElement('span');
-    icon.className = 'student-icon';
-    const symbol = groupIcon.cloneNode(true);
-    symbol.removeAttribute('id');
-    const dot = document.createElement('span');
-    dot.className = 'student-dot';
-    dot.dataset.recent = String(Boolean(student.recentEdit));
-    icon.append(symbol, dot);
-    caption.append(icon);
-    if (!collapsed) {
+  const items = studentsNow.map(student => {
+    let tile = studentTiles.get(student.number);
+    if (!tile) {
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.student = String(student.number);
+      button.addEventListener('click', () => setTeacherView(student.number));
+      const caption = document.createElement('span');
+      caption.className = 'student-label';
+      const icon = document.createElement('span');
+      icon.className = 'student-icon';
+      const symbol = groupIcon.cloneNode(true);
+      symbol.removeAttribute('id');
+      const dot = document.createElement('span');
+      dot.className = 'student-dot';
+      icon.append(symbol, dot);
+      caption.append(icon);
       const text = document.createElement('span');
-      text.textContent = name;
       caption.append(text);
-    }
-    button.append(caption);
-    if (!collapsed && student.preview) {
+      button.append(caption);
       const image = document.createElement('img');
-      image.src = student.preview;
       image.alt = '';
-      button.append(image);
-    } else if (!collapsed) {
       const pending = document.createElement('span');
       pending.className = 'student-pending';
       pending.textContent = 'Waiting for page';
-      button.append(pending);
+      button.append(image, pending);
+      item.append(button);
+      tile = { item, button, dot, text, image, pending };
+      studentTiles.set(student.number, tile);
     }
-    item.append(button);
+    const { item, button, dot, text, image, pending } = tile;
+    const name = student.name || `Student ${student.number}`;
+    const activity = student.recentEdit ? 'Active' : 'Inactive for 7s';
+    button.setAttribute('aria-label', `${name} · ${activity}`);
+    button.setAttribute('aria-pressed', String(teacherView === student.number));
+    button.dataset.hovered = String(hoveredStudent === student.number);
+    button.title = `${name} · ${activity}`;
+    dot.dataset.recent = String(Boolean(student.recentEdit));
+    text.textContent = name;
+    text.hidden = collapsed;
+    image.hidden = collapsed || !student.preview;
+    if (!image.hidden && image.src !== student.preview) image.src = student.preview;
+    pending.hidden = collapsed || Boolean(student.preview);
     return item;
-  }));
-  if (activeStudent) studentList.querySelector(`[data-student="${activeStudent}"]`)?.focus();
+  });
+  if (items.length !== studentList.children.length || items.some((item, i) => item !== studentList.children[i])) {
+    studentList.replaceChildren(...items);
+    if (activeStudent) studentList.querySelector(`[data-student="${activeStudent}"]`)?.focus();
+  }
+}
+
+function queueStudentRefresh(delay) {
+  clearTimeout(rosterTimer);
+  rosterTimer = setTimeout(refreshStudents, delay);
 }
 
 async function refreshStudents() {
+  rosterTimer = undefined;
+  if (rosterInFlight) return;
+  rosterInFlight = true;
+  const requestedVersion = viewVersion;
+  let expired = false;
   try {
     const { students, snippets } = await classRequest('/api/classes/students', {
-      ...classSession, view: teacherView, viewVersion, after: lastSnippet,
+      ...classSession, view: hoveredStudent ?? teacherView, viewVersion, after: lastSnippet,
     });
     showStudents(students);
     receiveSnippets(snippets);
   } catch (error) {
     if (error.status === 403) {
       studentStatus.textContent = 'This class has ended. Refresh the notebook and create a new class.';
+      expired = true;
       return;
     }
     studentStatus.textContent = 'Student updates interrupted. Retrying…';
+  } finally {
+    rosterInFlight = false;
+    if (!expired && !rosterTimer) queueStudentRefresh(requestedVersion === viewVersion ? 1500 : 0);
   }
-  setTimeout(refreshStudents, 1500);
 }
 
 sharedCanvas.addEventListener('notebook-change', () => {
@@ -640,11 +682,35 @@ sharedCanvas.addEventListener('notebook-change', () => {
   queuePreview();
 });
 sharedCanvas.addEventListener('notebook-tool', clearLasso);
-sharedCanvas.addEventListener('notebook-edit', () => {
-  if (classSession?.role !== 'student') return;
-  editVersion++;
+for (const eventName of ['pointerdown', 'pointermove']) {
+  sharedCanvas.addEventListener(eventName, () => {
+    if (classSession?.role === 'student') {
+      editVersion++;
+      lastCanvasInput = Date.now();
+    }
+  });
+}
+
+function updateStudentHover(number) {
+  if (teacherView !== 'overview' || number === hoveredStudent) return;
+  hoveredStudent = number;
+  viewVersion++;
   rememberClass();
-});
+  queueStudentRefresh(0);
+  for (const item of studentList.children) {
+    const button = item.firstElementChild;
+    button.dataset.hovered = String(Number(button.dataset.student) === number);
+  }
+}
+
+for (const eventName of ['pointerover', 'pointermove']) {
+  studentList.addEventListener(eventName, event => {
+    if (event.pointerType === 'touch') return;
+    const tile = event.target.closest('[data-student]');
+    updateStudentHover(tile ? Number(tile.dataset.student) : null);
+  });
+}
+studentList.addEventListener('pointerleave', () => updateStudentHover(null));
 classStudents.addEventListener('click', () => {
   if (classPanel.matches(':popover-open')) classPanel.hidePopover();
   if (teacherView === null) setTeacherView('overview');
@@ -658,6 +724,7 @@ studentBack.addEventListener('click', () => {
 window.addEventListener('pagehide', () => {
   if (classSession?.role !== 'teacher' || teacherView === null) return;
   setTeacherView(null);
+  clearTimeout(rosterTimer);
   classRequest('/api/classes/students', { ...classSession, view: null, viewVersion }, true).catch(() => {});
 });
 

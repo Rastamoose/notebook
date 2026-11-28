@@ -190,6 +190,17 @@
     #class-button:is([data-viewing="overview"], [data-viewing="direct"]) #class-group-icon { display: none; }
     #class-button[data-viewing="overview"] #class-overview-icon,
     #class-button[data-viewing="direct"] #class-eye-icon { display: block; }
+    #class-button[data-viewing]::after {
+      content: "";
+      position: absolute;
+      right: 5px;
+      bottom: 5px;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #c94c46;
+    }
+    #class-button[data-viewing="joined"]::after { background: #bd662d; }
     #class-panel {
       box-sizing: border-box;
       width: min(19rem, calc(100% - 2 * var(--outer)));
@@ -309,7 +320,7 @@
       padding: 8px;
       background: #fff;
     }
-    #student-list button[aria-pressed="true"] { background: var(--selected); }
+    #student-list button:is([aria-pressed="true"], [data-hovered="true"]) { background: var(--selected); }
     #student-overview[data-collapsed] #student-list button { justify-items: center; padding: 0; }
     .student-label { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
     .student-icon { position: relative; display: grid; place-items: center; }
@@ -320,7 +331,7 @@
       width: 8px;
       height: 8px;
       border-radius: 50%;
-      background: #8a9bab;
+      background: #bd662d;
     }
     .student-dot[data-recent="true"] { background: #287857; }
     #student-focus:not([hidden]) { display: grid; gap: 8px; margin-top: 8px; }
@@ -334,6 +345,7 @@
     }
     #student-list img, #student-focus img { object-fit: contain; }
     .student-pending { display: grid; place-items: center; padding: 8px; color: #495c70; }
+    .student-pending[hidden] { display: none; }
     #lasso-outline {
       position: absolute;
       inset: 0;

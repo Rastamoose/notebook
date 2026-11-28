@@ -22,7 +22,7 @@ ASSETS = {
 PREVIEW_PREFIX = 'data:image/jpeg;base64,'
 PRESENCE_SECONDS = 20
 VIEW_SECONDS = 6
-RECENT_EDIT_SECONDS = 30
+RECENT_EDIT_SECONDS = 7
 
 
 class ClassroomServer(ThreadingHTTPServer):
@@ -128,14 +128,16 @@ class ClassroomHandler(BaseHTTPRequestHandler):
                     preview = data.get('preview')
                     after = data.get('after', 0)
                     edit_version = data.get('editVersion', 0)
-                    if type(after) is not int or after < 0 or type(edit_version) is not int or edit_version < 0:
+                    activity_age = data.get('activityAge', 0)
+                    if (type(after) is not int or after < 0 or type(edit_version) is not int or edit_version < 0
+                            or type(activity_age) is not int or activity_age < 0):
                         status, result = 400, {'error': 'Invalid snippet position.'}
                     elif 'preview' not in data or valid_preview(preview):
                         if 'preview' in data:
                             member['preview'] = preview
                         member['seen'] = now
                         if edit_version > member['editVersion']:
-                            member['editVersion'], member['lastEdit'] = edit_version, now
+                            member['editVersion'], member['lastEdit'] = edit_version, now - min(activity_age, 7000) / 1000
                         viewing = 'joined'
                         if room['view'] is not None and now - room['teacherSeen'] < VIEW_SECONDS:
                             viewing = 'direct' if room['view'] == member['number'] else 'overview'
