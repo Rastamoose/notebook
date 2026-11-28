@@ -82,6 +82,8 @@ function openNotebook(storage = new Map(), locks, profileId = 'teacher') {
         '#add-image': addImage, '#image-file': imageFile, '#import-status': importStatus,
         '#text-editor': textEditor, '#text-content': textInput, '#text-edit': editText,
       })[selector],
+      createElementNS: () => ({ setAttribute() {}, getTotalLength: () => 8,
+        getPointAtLength: distance => ({ x: distance, y: distance }) }),
       createElement: () => ({
         getContext: () => ({ fillRect() {}, drawImage() {} }),
         toDataURL: () => 'data:image/jpeg;base64,abc=',
@@ -89,6 +91,7 @@ function openNotebook(storage = new Map(), locks, profileId = 'teacher') {
       querySelectorAll: selector => options.filter(option => Object.hasOwn(option.dataset, selector.slice(6, -1))),
       addEventListener: (type, callback) => listeners.set(type, callback),
     },
+    requestAnimationFrame: queueMicrotask,
     navigator: { locks },
     URL: { createObjectURL: () => 'blob:image', revokeObjectURL() {} },
     Event: class {},
@@ -490,4 +493,15 @@ test('typed blocks save, reopen, and undo edits with the same history as ink', (
   notebook.typeText('First line\nSecond line');
   notebook.redo.click();
   assert.deepEqual(openNotebook(storage).ink, [['text', 'Updated', 40, 50]]);
+});
+
+test('T animates teacher ink that survives reload and undoes in one step', async () => {
+  const storage = new Map();
+  const notebook = openNotebook(storage);
+  assert.equal(openNotebook(new Map(), undefined, 'student1').key('t'), false);
+  assert.equal(notebook.key('t'), true);
+  await new Promise(setImmediate);
+  assert.ok(openNotebook(storage).ink.some(mark => mark[0] === 'line'));
+  notebook.undo.click();
+  assert.deepEqual(openNotebook(storage).ink, []);
 });

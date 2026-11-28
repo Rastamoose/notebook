@@ -11,6 +11,33 @@
         ],
         "createdAt": "2026-11-28T13:27:52.327Z",
         "reason": "Code review: the tray image is hidden while empty and showSnippetTray supplies the received snippet image when displayed."
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "files": [
+          "landing.html"
+        ],
+        "createdAt": "2026-11-28T16:28:10.649Z",
+        "reason": "Requested Convyio landing-page adaptation retains the source typography."
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "files": [
+          "landing.css"
+        ],
+        "createdAt": "2026-11-28T16:28:10.676Z",
+        "reason": "Requested Convyio landing-page adaptation retains the source typography."
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "landing.html"
+        ],
+        "createdAt": "2026-11-28T16:28:10.702Z",
+        "reason": "Requested Convyio landing-page adaptation retains the source Gruvbox Light paper palette."
       }
     ]
   }

@@ -799,10 +799,69 @@ function updateHistoryButtons() {
   redo.disabled = redoEdits.length === 0;
 }
 
+// Hand-lettered paths for the teacher's recording cue: "Sketch y = 2x + 1".
+const teacherLettering = [
+  'M18 3 C7 -1 0 10 9 15 S23 25 12 30 Q6 32 2 28',
+  'M27 2 L24 31 M38 15 L26 23 Q30 23 37 31',
+  'M42 23 Q56 21 52 16 C44 12 36 32 47 31 Q52 31 55 27',
+  'M65 7 Q55 40 67 28 M56 18 L70 16',
+  'M84 16 C72 10 65 39 83 28',
+  'M94 2 L88 30 Q103 4 101 23 Q98 35 107 28',
+  'M124 16 Q117 41 132 21 M135 15 Q129 48 119 43 Q114 40 128 33',
+  'M150 19 L167 18 M149 26 L166 25',
+  'M183 11 C191 -1 206 9 194 19 L181 31 L200 30',
+  'M206 17 Q212 22 218 31 M220 15 L204 32',
+  'M236 22 L253 21 M246 12 L244 31',
+  'M269 13 L278 5 L273 30',
+];
+let writingTeacherCue = false;
+
+async function writeTeacherCue() {
+  if (writingTeacherCue || activeStroke || pan || imageResize) return;
+  writingTeacherCue = true;
+  const originalPage = strokes;
+  const scale = Math.min(1.5, width * 0.8 / 280);
+  const left = viewLeft + width * 0.1;
+  const top = viewTop + height * 0.35;
+  const marks = [];
+  try {
+    for (const outline of teacherLettering.flatMap(letter => letter.split(/ (?=M)/))) {
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', outline);
+      const length = path.getTotalLength();
+      const mark = { color: penColor, width: penWidth, points: [],
+        left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+      marks.push(mark);
+      for (let offset = 0; ; offset += 2) {
+        if (originalPage !== strokes || workspace.closest?.('[hidden], [inert]') || activeStroke) return;
+        const location = path.getPointAtLength(Math.min(offset, length));
+        const point = { x: left + location.x * scale, y: top + location.y * scale };
+        const previous = mark.points.at(-1);
+        addPoint(mark, point);
+        applyPen(mark);
+        drawPoint(point, previous);
+        if (offset >= length) break;
+        if (offset % 6 === 0) await new Promise(requestAnimationFrame);
+      }
+    }
+    strokes.push(...marks);
+    recordEdit({ undo: () => strokes.splice(-marks.length), redo: () => strokes.push(...marks) });
+    page.dispatchEvent(new Event('notebook-edit'));
+  } finally {
+    writingTeacherCue = false;
+    redraw();
+  }
+}
+
 document.addEventListener('keydown', event => {
   if (textDraft || workspace.closest?.('[hidden], [inert]') || event.defaultPrevented || event.isComposing || event.altKey || event.metaKey ||
       event.target?.closest?.('input, textarea, select, [contenteditable]')) return;
   const key = event.key.toLowerCase();
+  if (key === 't' && demoProfile.id === 'teacher' && !event.ctrlKey && !event.shiftKey) {
+    event.preventDefault();
+    if (!event.repeat) void writeTeacherCue();
+    return;
+  }
   if (event.ctrlKey && !event.shiftKey) {
     if (key === 'c' && !document.getSelection?.()?.toString() && copySelectedImage()) {
       event.preventDefault();
@@ -869,6 +928,7 @@ const nextPage = document.querySelector('#page-next');
 const booksStatus = document.querySelector('#books-status');
 const booksKey = 'notebook.books.v1.' + demoProfile.id;
 const starterId = 'starter';
+const secondBookId = 'notebook-two';
 const coverColors = ['#315e79', '#536684', '#67547b', '#346857'];
 let books;
 let savedBooks;
@@ -904,9 +964,15 @@ function loadBooks() {
       starterStorageKey = legacyPageKey;
     }
   }
-  if (savedBooks !== null) return JSON.parse(savedBooks);
-  return [{ id: starterId, title: 'My notebook', color: coverColors[0],
-    lastPage: starterId, pages: [{ id: starterId }] }];
+  const shelfBooks = savedBooks === null
+    ? [{ id: starterId, title: 'My notebook', color: coverColors[0],
+      lastPage: starterId, pages: [{ id: starterId }] }]
+    : JSON.parse(savedBooks);
+  if (!shelfBooks.some(book => book.id === secondBookId)) {
+    shelfBooks.splice(1, 0, { id: secondBookId, title: 'Notebook 2', color: coverColors[1],
+      lastPage: secondBookId, pages: [{ id: secondBookId }] });
+  }
+  return shelfBooks;
 }
 
 async function saveBooks(next) {

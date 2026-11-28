@@ -10,12 +10,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
 from time import monotonic, time
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
-    '/': ('index.html', 'text/html; charset=utf-8'),
+    '/': ('landing.html', 'text/html; charset=utf-8'),
+    '/landing.css': ('landing.css', 'text/css; charset=utf-8'),
+    '/demo-question.png': ('agents/demo-question.png', 'image/png'),
+    '/notebook': ('index.html', 'text/html; charset=utf-8'),
     '/index.html': ('index.html', 'text/html; charset=utf-8'),
     '/notebook.js': ('notebook.js', 'text/javascript; charset=utf-8'),
     '/classroom.js': ('classroom.js', 'text/javascript; charset=utf-8'),
@@ -48,7 +51,11 @@ class ClassroomHandler(BaseHTTPRequestHandler):
         self.respond(status, json.dumps(data).encode(), 'application/json')
 
     def do_GET(self):
-        asset = ASSETS.get(urlsplit(self.path).path)
+        url = urlsplit(self.path)
+        path = url.path
+        if path == '/' and 'profile' in parse_qs(url.query):
+            path = '/notebook'
+        asset = ASSETS.get(path)
         if not asset:
             self.send_error(404)
             return

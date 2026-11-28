@@ -1,7 +1,7 @@
 # Binder
 
 Run `python3 classroom_server.py` from this directory and open
-[http://localhost:8000](http://localhost:8000). Binder opens directly into
+[http://localhost:8000](http://localhost:8000). Select **Open notebook** to enter
 **My notebook**. Use **Notebooks** to open the shelf, create a book, or edit a
 title on its cover. The bottom pager turns pages or adds a blank page. Tap the page count
 or the upper-left **Pages** icon to open the thumbnail rail.
@@ -13,6 +13,7 @@ includes the original notebook.
 Pan the page with the Hand tool, a finger, or a trackpad. Use a mouse wheel to
 move vertically and Shift+wheel to move horizontally. With the page focused,
 use the arrow keys to move in any direction.
+On the Teacher page, press **T** to handwrite “Sketch y = 2x + 1” for the recording. Undo removes the whole cue.
 Use **H** for Hand, **P** for Pen, **Ctrl+Z** to undo and **Ctrl+Y** to redo ink
 and page edits. Use **Text**, then tap the page to type a block. Select a block
 with **Hand** to move, edit, copy, or delete it.
