@@ -8,6 +8,9 @@ const imageFrame = document.querySelector('#image-frame');
 const imageActions = document.querySelector('#image-actions');
 const pasteImageButton = document.querySelector('#image-paste');
 const penOptions = document.querySelector('#pen-options');
+const addImageButton = document.querySelector('#add-image');
+const imageFile = document.querySelector('#image-file');
+const importStatus = document.querySelector('#import-status');
 const storageKey = demoProfile.id === 'teacher' ? 'notebook.page.v1' : 'notebook.page.v1.' + demoProfile.id;
 const placedImages = [];
 const deletedSnippetKeys = new Set();
@@ -32,6 +35,48 @@ let height;
 penOptions.addEventListener('click', () => {
   const open = penOptions.getAttribute('aria-expanded') === 'true';
   penOptions.setAttribute('aria-expanded', String(!open));
+});
+
+addImageButton.addEventListener('click', () => imageFile.click());
+imageFile.addEventListener('change', async () => {
+  const file = imageFile.files[0];
+  imageFile.value = '';
+  if (!file) return;
+  importStatus.textContent = '';
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 20_000_000) {
+    importStatus.textContent = 'Choose a PNG, JPEG or WebP image under 20 MB.';
+    return;
+  }
+  addImageButton.disabled = true;
+  let objectUrl;
+  try {
+    objectUrl = URL.createObjectURL(file);
+    const image = new Image();
+    image.src = objectUrl;
+    await image.decode();
+    const output = document.createElement('canvas');
+    const scale = Math.min(1200 / Math.max(image.naturalWidth, image.naturalHeight), 1);
+    output.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    output.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const context = output.getContext('2d', { alpha: false });
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, output.width, output.height);
+    context.drawImage(image, 0, 0, output.width, output.height);
+    let source = output.toDataURL('image/jpeg', 0.9);
+    if (source.length > 900_000) source = output.toDataURL('image/jpeg', 0.7);
+    if (!source.startsWith('data:image/jpeg;') || source.length > 900_000) throw new Error('Image export failed');
+    const fit = Math.min(width * 0.65 / output.width, height * 0.55 / output.height, 1);
+    const displayWidth = output.width * fit;
+    const displayHeight = output.height * fit;
+    const bounds = page.getBoundingClientRect();
+    await placeNotebookSnippet(source, undefined, bounds.left + (width - displayWidth) / 2,
+      bounds.top + (height - displayHeight) / 2, displayWidth, displayHeight);
+  } catch {
+    importStatus.textContent = 'Could not open this image. Try another file.';
+  } finally {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    addImageButton.disabled = false;
+  }
 });
 
 function loadPage() {

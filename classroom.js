@@ -35,6 +35,8 @@ const lassoRectangle = document.querySelector('#lasso-rectangle');
 const snippetActions = document.querySelector('#snippet-actions');
 const snippetSend = document.querySelector('#snippet-send');
 const snippetStatus = document.querySelector('#snippet-status');
+const imageSend = document.querySelector('#image-send');
+const imageStatus = document.querySelector('#image-status');
 const trayPreviews = document.querySelector('#tray-previews');
 const trayEmpty = document.querySelector('#tray-empty');
 const trayCount = document.querySelector('#tray-count');
@@ -44,6 +46,7 @@ const trayNext = document.querySelector('#tray-next');
 const snippetGhost = document.querySelector('#snippet-ghost');
 const classSessionKey = 'notebook.class.' + demoProfile.id;
 let copyFeedback;
+let imageFeedback;
 let classSession;
 let previewTimer;
 let publishing = false;
@@ -107,6 +110,8 @@ function activateClass(session) {
     trayEmpty.textContent = 'Sent snippets will appear here.';
   }
   lassoTool.hidden = !teacher;
+  imageSend.hidden = !teacher;
+  updateImageSelection();
   classButton.dataset.role = session.role;
   const label = teacher ? 'Class · teaching' : 'Class · joined';
   classButton.setAttribute('aria-label', label);
@@ -484,12 +489,38 @@ snippetSend.addEventListener('click', async () => {
     context.clip('evenodd');
     paintNotebook(context, viewLeft + left, viewTop + top, wide, tall);
     const image = output.toDataURL('image/jpeg', 0.92);
-    await classRequest('/api/classes/snippets', { ...classSession, image, width: wide, height: tall });
+    await sendClassImage(image, wide, tall);
     clearLasso();
   } catch {
     snippetStatus.textContent = 'Could not send snippet. Try again.';
   } finally {
     snippetSend.disabled = false;
+  }
+});
+
+function sendClassImage(image, width, height) {
+  return classRequest('/api/classes/snippets', { ...classSession, image, width, height });
+}
+
+imageSend.addEventListener('click', async () => {
+  if (classSession?.role !== 'teacher' || !selectedImage || imageSend.disabled) return;
+  const item = selectedImage;
+  clearTimeout(imageFeedback);
+  imageSend.disabled = true;
+  imageStatus.textContent = '';
+  updateImageSelection();
+  try {
+    await sendClassImage(item.source, item.width, item.height);
+    if (selectedImage === item) imageStatus.textContent = 'Sent';
+  } catch {
+    if (selectedImage === item) imageStatus.textContent = 'Could not send image. Try again.';
+  } finally {
+    imageSend.disabled = false;
+    updateImageSelection();
+    imageFeedback = setTimeout(() => {
+      imageStatus.textContent = '';
+      updateImageSelection();
+    }, 2500);
   }
 });
 

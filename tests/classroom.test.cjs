@@ -80,6 +80,8 @@ function openClassPanel(role, clipboard, sessions = new Map()) {
     navigator: { clipboard },
     window: { devicePixelRatio: 1, addEventListener() {} },
     viewLeft: 0, viewTop: 0,
+    selectedImage: { source: 'data:image/jpeg;base64,abc=', width: 240, height: 120 },
+    updateImageSelection() {},
     paintNotebook(_, ...bounds) { crops.push(bounds); },
     notebookHasSnippet: () => false,
     async placeNotebookSnippet(image, key, x, y, width, height, onPlacement) {
@@ -295,6 +297,22 @@ test('the teacher tray shows sent snippets in order without placing them', async
   const strip = panel.element('#tray-previews');
   await strip.click({ detail: 0, target: strip.children[1] });
   assert.deepEqual(panel.placements, []);
+});
+
+test('the teacher can send the selected image using its current displayed size', async () => {
+  const teacher = openClassPanel('teacher');
+  await teacher.element('#class-start').click();
+  assert.equal(teacher.element('#image-send').hidden, false);
+  await teacher.element('#image-send').click();
+  assert.deepEqual(teacher.requests.at(-1), ['/api/classes/snippets', {
+    code: 'A1B2C3', member: 'member-token', role: 'teacher',
+    image: 'data:image/jpeg;base64,abc=', width: 240, height: 120,
+  }]);
+  const student = openClassPanel('student');
+  await student.element('#class-form').submit({ preventDefault() {} });
+  assert.equal(student.element('#image-send').hidden, true);
+  await student.element('#image-send').click();
+  assert.equal(student.requests.length, 1);
 });
 
 test('the student indicator follows the teacher and only notebook edits mark activity', async () => {

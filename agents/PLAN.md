@@ -60,6 +60,7 @@ See the [classroom walkthrough](CLASSROOM-DRAFT.md) for interaction details.
 - [x] Give placed snippets a light border and shade the selected frame. Keep the small round resize handle and Copy, Paste and Delete actions.
 - [x] Undo and redo snippet placement, move, resize, paste and delete in the same history as ink.
 - [x] Show side-by-side previews in a bounded student tray and a read-only tray for the teacher’s sent snippets.
+- [x] Import images and share a selected image with the class. Use one selection style for images and snippets.
 - [ ] Rehearse this sequence in order: create a class and join two students; send a handwritten question to both; have A place, resize and answer it while B leaves it in the tray; inspect A’s working and send a hint; end class and reopen A’s saved answer. Check the teacher’s final board and both sent snippets backstage. The [stage script](DEMO.md) includes the example question.
 - [x] Apply the [notebook styling guide](STYLE.md) and review the detached class circle, individual pop-outs and top toolbar at full and split-screen widths.
   - Reviewed the Class menu at 1280 px and the Lasso controls and delivered-snippet tray at 640 px in Firefox. Recheck with the sidebar on the presentation display.

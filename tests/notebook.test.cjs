@@ -21,6 +21,9 @@ function openNotebook(storage = new Map(), locks, profileId = 'teacher') {
   const copy = actionButton();
   const paste = actionButton();
   const remove = actionButton();
+  const addImage = actionButton();
+  const imageFile = { ...actionButton(), click() {} };
+  const importStatus = {};
   const scroll = {
     clientHeight: 300, clientWidth: 400,
     addEventListener: (type, callback) => { scroll[type] = callback; },
@@ -66,11 +69,17 @@ function openNotebook(storage = new Map(), locks, profileId = 'teacher') {
         '#pen-options': { addEventListener() {} },
         '#image-frame': frame, '#image-actions': actions,
         '#image-copy': copy, '#image-paste': paste, '#image-delete': remove,
+        '#add-image': addImage, '#image-file': imageFile, '#import-status': importStatus,
       })[selector],
+      createElement: () => ({
+        getContext: () => ({ fillRect() {}, drawImage() {} }),
+        toDataURL: () => 'data:image/jpeg;base64,abc=',
+      }),
       querySelectorAll: selector => options.filter(option => Object.hasOwn(option.dataset, selector.slice(6, -1))),
       addEventListener: (type, callback) => listeners.set(type, callback),
     },
     navigator: { locks },
+    URL: { createObjectURL: () => 'blob:image', revokeObjectURL() {} },
     Event: class {},
     Image: class {
       complete = true;
@@ -97,6 +106,8 @@ function openNotebook(storage = new Map(), locks, profileId = 'teacher') {
     copy,
     paste,
     remove,
+    imageFile,
+    importStatus,
     place: browser.placeNotebookSnippet,
     hasSnippet: browser.notebookHasSnippet,
     key(key, properties = {}) {
@@ -117,6 +128,23 @@ function openNotebook(storage = new Map(), locks, profileId = 'teacher') {
     },
   };
 }
+
+test('imported raster images use the same selection, undo and storage as snippets', async () => {
+  const storage = new Map();
+  const notebook = openNotebook(storage);
+  notebook.imageFile.files = [{ type: 'image/png', size: 200 }];
+  await notebook.imageFile.change();
+  assert.equal(notebook.frame.hidden, false);
+  assert.equal(openNotebook(storage).ink[0][0], 'image');
+  notebook.key('z', { ctrlKey: true });
+  assert.deepEqual(openNotebook(storage).ink, []);
+  notebook.key('y', { ctrlKey: true });
+  assert.equal(openNotebook(storage).ink[0][0], 'image');
+  notebook.imageFile.files = [{ type: 'image/svg+xml', size: 200 }];
+  await notebook.imageFile.change();
+  assert.match(notebook.importStatus.textContent, /PNG/);
+  assert.equal(openNotebook(storage).ink.length, 1);
+});
 
 test('demo profiles keep separate pages and Teacher keeps the original page', () => {
   const storage = new Map();

@@ -25,6 +25,9 @@ side by side and drag any one onto the page. Undo returns it to the tray.
 Use **Hand** to select or move a placed snippet.
 Drag its round corner handle to resize. The selection menu offers Copy, Paste
 and Delete. You can also use **Ctrl+C**, **Ctrl+V** and **Delete**.
+Use **Image** to add a PNG, JPEG or WebP file. Imported images use the same
+selection and editing controls as snippets. Teachers can select either and
+choose **Send to class** to deliver a copy to the student trays.
 Switching profiles in the same tab resumes their class while the server stays
 running. Classes reset when the server stops.
 
