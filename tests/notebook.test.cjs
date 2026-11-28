@@ -10,6 +10,7 @@ function openNotebook(storage = new Map(), locks, profileId = 'teacher') {
   const listeners = new Map();
   const ink = [];
   const undo = { addEventListener: (_, callback) => { undo.click = callback; } };
+  const redo = { addEventListener: (_, callback) => { redo.click = callback; } };
   const status = {};
   const resize = {
     style: {}, setPointerCapture() {},
@@ -65,7 +66,7 @@ function openNotebook(storage = new Map(), locks, profileId = 'teacher') {
     demoProfile: { id: profileId },
     document: {
       querySelector: selector => ({
-        canvas, '#undo': undo, '#save-status': status, '#workspace': scroll, '#image-resize': resize,
+        canvas, '#undo': undo, '#redo': redo, '#save-status': status, '#workspace': scroll, '#image-resize': resize,
         '#pen-options': { addEventListener() {} },
         '#image-frame': frame, '#image-actions': actions,
         '#image-copy': copy, '#image-paste': paste, '#image-delete': remove,
@@ -98,6 +99,7 @@ function openNotebook(storage = new Map(), locks, profileId = 'teacher') {
   return {
     ink,
     undo,
+    redo,
     status,
     scroll,
     resize,
@@ -383,4 +385,16 @@ test('the previous scrollable page keeps its horizontal and vertical ink positio
   notebook.wheel(0, 600);
   assert.deepEqual(notebook.ink, [['dot', 200, 80]]);
   assert.deepEqual(notebook.pen, ['#a53442', 6]);
+});
+
+test('toolbar Undo and Redo reflect and replay the shared history', () => {
+  const notebook = openNotebook();
+  assert.equal(notebook.redo.disabled, true);
+  notebook.send('pointerdown', 20, 30);
+  notebook.send('pointerup', 20, 30);
+  notebook.undo.click();
+  assert.equal(notebook.redo.disabled, false);
+  notebook.redo.click();
+  assert.deepEqual(notebook.ink, [['dot', 20, 30]]);
+  assert.equal(notebook.redo.disabled, true);
 });

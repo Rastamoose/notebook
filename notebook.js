@@ -2,6 +2,7 @@ const page = document.querySelector('canvas');
 const ink = page.getContext('2d');
 const workspace = document.querySelector('#workspace');
 const undo = document.querySelector('#undo');
+const redo = document.querySelector('#redo');
 const saveStatus = document.querySelector('#save-status');
 const resizeHandle = document.querySelector('#image-resize');
 const imageFrame = document.querySelector('#image-frame');
@@ -460,7 +461,7 @@ page.addEventListener('pointerdown', event => {
     left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity,
   };
   pointerId = event.pointerId;
-  undo.disabled = true;
+  undo.disabled = redo.disabled = true;
   strokes.push(activeStroke);
   appendPoints([event]);
 });
@@ -521,7 +522,7 @@ function strokeEdit(stroke) {
 function recordEdit(edit) {
   undoEdits.push(edit);
   redoEdits.length = 0;
-  undo.disabled = false;
+  updateHistoryButtons();
   savePage();
 }
 
@@ -544,12 +545,18 @@ function replayEdit(from, to, direction) {
   const edit = from.pop();
   edit[direction]();
   to.push(edit);
-  undo.disabled = undoEdits.length === 0;
+  updateHistoryButtons();
   redraw();
   savePage();
 }
 
 undo.addEventListener('click', () => replayEdit(undoEdits, redoEdits, 'undo'));
+redo.addEventListener('click', () => replayEdit(redoEdits, undoEdits, 'redo'));
+
+function updateHistoryButtons() {
+  undo.disabled = undoEdits.length === 0;
+  redo.disabled = redoEdits.length === 0;
+}
 
 document.addEventListener('keydown', event => {
   if (event.defaultPrevented || event.isComposing || event.altKey || event.metaKey ||
@@ -583,7 +590,7 @@ document.addEventListener('keydown', event => {
   }
 });
 
-undo.disabled = undoEdits.length === 0;
+updateHistoryButtons();
 resize();
 new ResizeObserver(resize).observe(workspace);
 workspace.addEventListener('wheel', event => {
