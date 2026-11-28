@@ -441,32 +441,6 @@
       border-radius: 50%;
       background: #255c9b;
     }
-    #image-frame {
-      box-sizing: border-box;
-      position: absolute;
-      pointer-events: none;
-    }
-    #image-frame span {
-      position: absolute;
-      border-radius: 99px;
-      background: #171717;
-    }
-    #image-frame span:nth-child(-n+2) {
-      left: 50%;
-      width: min(30%, 112px);
-      height: 4px;
-      transform: translate(-50%, -50%);
-    }
-    #image-frame span:nth-child(n+3) {
-      top: 50%;
-      width: 4px;
-      height: min(30%, 112px);
-      transform: translate(-50%, -50%);
-    }
-    #image-frame span:nth-child(1) { top: 0; }
-    #image-frame span:nth-child(2) { top: 100%; }
-    #image-frame span:nth-child(3) { left: 0; }
-    #image-frame span:nth-child(4) { left: 100%; }
     #image-actions {
       position: absolute;
       display: flex;
@@ -583,7 +557,6 @@
       <svg id="lasso-outline" aria-hidden="true">
         <polyline id="lasso-line"/><rect id="lasso-box" visibility="hidden"/>
       </svg>
-      <div id="image-frame" aria-hidden="true" hidden><span></span><span></span><span></span><span></span></div>
       <button id="image-resize" type="button" aria-label="Resize selection" hidden></button>
       <div id="image-actions" role="group" aria-label="Selected item" hidden>
         <button id="image-copy" type="button" aria-keyshortcuts="Control+C">Copy</button>

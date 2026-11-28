@@ -5,7 +5,6 @@ const undo = document.querySelector('#undo');
 const redo = document.querySelector('#redo');
 const saveStatus = document.querySelector('#save-status');
 const resizeHandle = document.querySelector('#image-resize');
-const imageFrame = document.querySelector('#image-frame');
 const imageActions = document.querySelector('#image-actions');
 const pasteImageButton = document.querySelector('#image-paste');
 const penOptions = document.querySelector('#pen-options');
@@ -190,7 +189,7 @@ function drawPoint(point, previous, context = ink, left = viewLeft, top = viewTo
   }
 }
 
-function paintNotebook(context, left, top, regionWidth, regionHeight) {
+function paintNotebook(context, left, top, regionWidth, regionHeight, showTabs = false) {
   context.lineCap = 'round';
   for (const item of placedImages) {
     if (item.image.complete && item.image.naturalWidth) {
@@ -200,6 +199,17 @@ function paintNotebook(context, left, top, regionWidth, regionHeight) {
       context.lineWidth = 1;
       context.strokeStyle = '#c9d6e3';
       context.strokeRect(x + 0.5, y + 0.5, item.width - 1, item.height - 1);
+      if (showTabs) {
+        const horizontal = Math.min(item.width * 0.3, 112);
+        const vertical = Math.min(item.height * 0.3, 112);
+        context.fillStyle = '#5b84ae';
+        context.beginPath();
+        context.roundRect(x + (item.width - horizontal) / 2, y - 2, horizontal, 4, 2);
+        context.roundRect(x + (item.width - horizontal) / 2, y + item.height - 2, horizontal, 4, 2);
+        context.roundRect(x - 2, y + (item.height - vertical) / 2, 4, vertical, 2);
+        context.roundRect(x + item.width - 2, y + (item.height - vertical) / 2, 4, vertical, 2);
+        context.fill();
+      }
     }
   }
   for (const stroke of strokes) {
@@ -213,14 +223,14 @@ function paintNotebook(context, left, top, regionWidth, regionHeight) {
 
 function redraw() {
   ink.clearRect(0, 0, width, height);
-  paintNotebook(ink, viewLeft, viewTop, width, height);
+  paintNotebook(ink, viewLeft, viewTop, width, height, true);
   updateImageSelection();
   page.dispatchEvent(new Event('notebook-change'));
 }
 
 function updateImageSelection() {
   if (!selectedImage) {
-    imageFrame.hidden = imageActions.hidden = resizeHandle.hidden = true;
+    imageActions.hidden = resizeHandle.hidden = true;
     return;
   }
   const left = selectedImage.x - viewLeft;
@@ -228,13 +238,9 @@ function updateImageSelection() {
   const right = left + selectedImage.width;
   const bottom = top + selectedImage.height;
   const visible = right > 0 && bottom > 0 && left < width && top < height;
-  imageFrame.hidden = imageActions.hidden = !visible;
+  imageActions.hidden = !visible;
   resizeHandle.hidden = !visible && !imageResize;
   if (!visible) return;
-  imageFrame.style.left = left + 'px';
-  imageFrame.style.top = top + 'px';
-  imageFrame.style.width = selectedImage.width + 'px';
-  imageFrame.style.height = selectedImage.height + 'px';
   resizeHandle.style.left = right + 'px';
   resizeHandle.style.top = bottom + 'px';
   pasteImageButton.hidden = !copiedImage;

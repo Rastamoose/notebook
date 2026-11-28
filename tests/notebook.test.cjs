@@ -16,7 +16,7 @@ function openNotebook(storage = new Map(), locks, profileId = 'teacher') {
     style: {}, setPointerCapture() {},
     addEventListener(type, listener) { this[type] = listener; },
   };
-  const frame = { style: {} };
+  const tabs = [];
   const actions = { style: {}, offsetWidth: 150, offsetHeight: 44 };
   const actionButton = () => ({ addEventListener(type, listener) { this[type] = listener; } });
   const copy = actionButton();
@@ -43,7 +43,7 @@ function openNotebook(storage = new Map(), locks, profileId = 'teacher') {
   const canvas = {
     getContext: () => ({
       setTransform() {},
-      clearRect: () => { ink.length = 0; },
+      clearRect: () => { ink.length = tabs.length = 0; },
       beginPath() {},
       arc: (x, y) => ink.push(['dot', x, y]),
       set fillStyle(value) { color = value; },
@@ -55,6 +55,7 @@ function openNotebook(storage = new Map(), locks, profileId = 'teacher') {
       stroke() {},
       drawImage: (_, x, y, width, height) => ink.push(['image', x, y, width, height]),
       strokeRect() {},
+      roundRect: (...shape) => tabs.push(shape),
     }),
     getBoundingClientRect: () => ({ left: 10, top: 20, width: 400, height: 300 }),
     dataset: {}, style: {},
@@ -68,7 +69,7 @@ function openNotebook(storage = new Map(), locks, profileId = 'teacher') {
       querySelector: selector => ({
         canvas, '#undo': undo, '#redo': redo, '#save-status': status, '#workspace': scroll, '#image-resize': resize,
         '#pen-options': { addEventListener() {} },
-        '#image-frame': frame, '#image-actions': actions,
+        '#image-actions': actions,
         '#image-copy': copy, '#image-paste': paste, '#image-delete': remove,
         '#add-image': addImage, '#image-file': imageFile, '#import-status': importStatus,
       })[selector],
@@ -103,7 +104,7 @@ function openNotebook(storage = new Map(), locks, profileId = 'teacher') {
     status,
     scroll,
     resize,
-    frame,
+    tabs,
     actions,
     copy,
     paste,
@@ -136,7 +137,7 @@ test('imported raster images use the same selection, undo and storage as snippet
   const notebook = openNotebook(storage);
   notebook.imageFile.files = [{ type: 'image/png', size: 200 }];
   await notebook.imageFile.change();
-  assert.equal(notebook.frame.hidden, false);
+  assert.equal(notebook.actions.hidden, false);
   assert.equal(openNotebook(storage).ink[0][0], 'image');
   notebook.key('z', { ctrlKey: true });
   assert.deepEqual(openNotebook(storage).ink, []);
@@ -169,13 +170,13 @@ test('Hand selects a snippet and copy, paste and delete save independently', asy
   notebook.choose('hand');
   notebook.send('pointerdown', 70, 55);
   notebook.send('pointerup', 70, 55);
-  assert.equal(notebook.frame.hidden, false);
-  assert.equal(notebook.frame.style.width, '100px');
+  assert.equal(notebook.actions.hidden, false);
+  assert.equal(notebook.tabs.length, 4);
   assert.equal(notebook.key('c', { ctrlKey: true }), true);
   notebook.paste.click();
   assert.deepEqual(notebook.ink, [['image', 20, 25, 100, 50], ['image', 44, 49, 100, 50]]);
   assert.equal(notebook.key('Delete'), true);
-  assert.equal(notebook.frame.hidden, true);
+  assert.equal(notebook.actions.hidden, true);
   assert.deepEqual(openNotebook(storage).ink, [['image', 20, 25, 100, 50]]);
   notebook.send('pointerdown', 70, 55);
   notebook.send('pointerup', 70, 55);
@@ -397,4 +398,15 @@ test('toolbar Undo and Redo reflect and replay the shared history', () => {
   notebook.redo.click();
   assert.deepEqual(notebook.ink, [['dot', 20, 30]]);
   assert.equal(notebook.redo.disabled, true);
+});
+
+test('placed snippets keep their edge tabs after deselection and reload', async () => {
+  const storage = new Map();
+  const notebook = openNotebook(storage);
+  await notebook.place('data:image/jpeg;base64,abc=', 'CODE:1', 30, 45, 100, 50);
+  notebook.choose('pen');
+  assert.equal(notebook.actions.hidden, true);
+  assert.deepEqual(notebook.tabs, [[55, 23, 30, 4, 2], [55, 73, 30, 4, 2],
+    [18, 42.5, 4, 15, 2], [118, 42.5, 4, 15, 2]]);
+  assert.deepEqual(openNotebook(storage).tabs, notebook.tabs);
 });

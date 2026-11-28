@@ -57,7 +57,7 @@ See the [classroom walkthrough](CLASSROOM-DRAFT.md) for interaction details.
 - [x] Add a local demo switcher for Teacher and Student 1–3, with separate saved notebook pages and per-tab class resume.
 - [x] Place Lasso in the top writing toolbar alongside Pen and Hand. After the teacher circles ink, show “Send to class” beside the selection.
 - [x] Offer Freehand and Rectangle from the Lasso control. Rectangle keeps rounded corners. Export a crisp snippet at the selection’s original page size and let students move it with Hand.
-- [x] Give placed snippets a light border and mark the selected frame with four black edge tabs. Keep the small round resize handle and Copy, Paste and Delete actions.
+- [x] Give placed snippets a light border and mark each frame with four blue edge tabs. Keep the small round resize handle and Copy, Paste and Delete actions.
 - [x] Undo and redo snippet placement, move, resize, paste and delete in the same history as ink.
 - [x] Show side-by-side previews in a bounded student tray and a read-only tray for the teacher’s sent snippets.
 - [x] Import images and share a selected image with the class. Use one selection style for images and snippets.
