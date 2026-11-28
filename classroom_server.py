@@ -17,7 +17,6 @@ ROOT = Path(__file__).resolve().parent
 ASSETS = {
     '/': ('index.html', 'text/html; charset=utf-8'),
     '/index.html': ('index.html', 'text/html; charset=utf-8'),
-    '/books.js': ('books.js', 'text/javascript; charset=utf-8'),
     '/notebook.js': ('notebook.js', 'text/javascript; charset=utf-8'),
     '/classroom.js': ('classroom.js', 'text/javascript; charset=utf-8'),
 }

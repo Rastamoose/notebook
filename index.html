@@ -564,7 +564,6 @@
       : { id: 'teacher', role: 'teacher', name: 'Teacher', badge: 'T' };
   </script>
   <script src="notebook.js" defer></script>
-  <script src="books.js" defer></script>
   <script src="classroom.js" defer></script>
 </head>
 <body>
@@ -577,7 +576,7 @@
     <div id="book-list"></div>
   </section>
   <p id="books-status" role="status"></p>
-  <main id="notebook-editor" aria-label="Notebook editor" hidden>
+  <main id="notebook-editor" aria-label="Notebook editor">
     <div id="book-tools">
       <button id="pages-toggle" type="button" aria-label="Pages" title="Pages" aria-controls="page-rail" aria-expanded="false">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
